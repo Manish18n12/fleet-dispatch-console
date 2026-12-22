@@ -441,12 +441,20 @@ GPS points are **not** events (too many). After a reconnect the `snapshot` gives
   "dispatch": "none" | "rule" | "ai",               // who assigns scenario orders; "none" = humans
   "orders": [
     { "ref": "c40-01", "at_min": 3, "pickup": {"lat": …, "lng": …}, "dropoff": {…}, "deadline_min": 35 }
-  ]                                                 // at_min and deadline_min are minutes after start
+  ]
 }
 ```
+**`at_min` and `deadline_min` are both minutes after the scenario `start`**, not after the order is
+created. Example: `start` 09:00, `at_min: 3`, `deadline_min: 35` → order created at 09:03, deadline
+09:35 (32 minutes to deliver). Always `deadline_min > at_min`.
 Run: `python -m sim --scenario scenarios/normal_shift.json [--drivers 50] [--speed 10] [--seed 42]`.
 Flags override the file. Same file + same seed → same driver starts, same noise, same orders.
 **Every run starts with `POST /api/admin/reset`** (§2) before the first tick.
+
+Road graph: one file, `simulator/data/chennai_graph.graphml`. The simulator reads it from its own
+folder; docker-compose mounts `./simulator/data` **read-only** into the backend at `/roads`
+(env `ROAD_GRAPH_PATH=/roads/chennai_graph.graphml`, speeds in `/roads/road_speeds.json`, §6.3). The backend uses it for `/api/route` and ETAs.
+Shortest path by edge `length` in both, so route lengths match.
 
 ### 6.1 Dispatching scenario orders (`dispatch` = `rule` or `ai`)
 Each tick, while there is a waiting (`created`) order and an online free driver: take the **oldest
@@ -462,10 +470,26 @@ Both runs use exactly the same rules; only `dispatch` differs:
   So a slow LLM never costs simulated time.
 - `total_km` = sum of the **road-route lengths** of every leg driven (to pickup, then to dropoff),
   from the road graph, not from noisy GPS. The same number is sent as `distance_m` on deliver.
-Road graph: one file, `simulator/data/chennai_graph.graphml`. The simulator reads it from its own
-folder; docker-compose mounts `./simulator/data` **read-only** into the backend at `/roads`
-(env `ROAD_GRAPH_PATH=/roads/chennai_graph.graphml`). The backend uses it for `/api/route` and ETAs.
-Shortest path by edge `length` in both, so route lengths match.
+
+### 6.3 Road speeds: one file for everyone
+`simulator/data/road_speeds.json` (in the backend: `/roads/road_speeds.json`, same read-only mount):
+```json
+{ "unit": "km/h", "default": 20,
+  "by_highway": { "motorway": 40, "trunk": 40, "primary": 35, "secondary": 30, "tertiary": 25,
+                  "unclassified": 20, "motorway_link": 25, "trunk_link": 25, "primary_link": 25,
+                  "secondary_link": 25, "tertiary_link": 25 } }
+```
+Speed of an edge = `by_highway[edge.highway]`, else `default` (also when OSM merged several classes
+into one edge). The simulator moves drivers at these speeds and the backend's ETA uses the same file,
+so an ETA matches when the simulated driver really arrives. Nobody hard-codes speeds in code.
+
+### 6.4 How the simulator reads the rest of this contract
+1. **Drivers list:** `drivers` is `{"count": N, "start": "random_on_graph"}` or a list of `{id, lat, lng}` (also accepted as `drivers.start`); `--drivers N` cuts a list down to N, and N larger than the list is an error.
+2. **Free and online:** the simulator tracks "free" for its own drivers only; for dispatch it trusts the backend's `/suggestions` list and a 409 on assign.
+3. **Offer arrives twice:** in dispatch mode the offer comes in the assign reply and as a WS `offer`; the first one is used, the second ignored. Lockstep does not wait for the WS copy.
+4. **Takeover:** on `control` (to `human` or back to `sim`) the simulator forgets that driver's offer and job and treats it as idle at `loc`. The server state is the truth.
+5. **Early ticks:** before the first `gps_batch` no driver is online, so `/suggestions` can be empty; the order simply waits for the next tick.
+6. **No acks on `/ws/ingest`:** the server sends no reply to `gps_batch`, `route` or `clock`; the simulator expects none.
 
 ---
 

@@ -1,0 +1,6 @@
+.venv
+.osmnx-cache
+tests
+scripts
+__pycache__
+.pytest_cache

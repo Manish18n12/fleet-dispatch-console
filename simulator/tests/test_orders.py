@@ -1,0 +1,114 @@
+"""Order flow, distance_m, lockstep and pausing, all against the dry-run stand-in backend."""
+import asyncio
+
+from conftest import gps_batches, lines, make_scenario, new_sim, run_dry
+
+
+def two_node_scenario(net, **overrides):
+    a, b, c = net.node_ids[100], net.node_ids[1500], net.node_ids[2600]
+    pt = lambda n: {"lat": net.coords[n][0], "lng": net.coords[n][1]}  # noqa: E731
+    base = dict(
+        drivers=[{"id": "D0001", **pt(a)}, {"id": "D0002", **pt(net.node_ids[2000])}],
+        idle="park", lockstep=True, dispatch="rule", duration_min=240, noise={},
+        orders=[{"ref": "t-01", "at_min": 1, "pickup": pt(b), "dropoff": pt(c), "deadline_min": 200}],
+    )
+    return make_scenario(**{**base, **overrides}), (a, b, c)
+
+
+def rest(all_lines, suffix):
+    return [m for m in all_lines if m["channel"] == "rest" and m["path"].endswith(suffix)]
+
+
+def test_order_lifecycle_goes_create_assign_accept_pickup_deliver_in_order(net):
+    scenario, _ = two_node_scenario(net)
+    out = run_dry(net, scenario)
+    paths = [m["path"].rsplit("/", 1)[1] for m in out if m["channel"] == "rest" and m["path"] != "/api/admin/reset"]
+    assert paths == ["orders", "suggestions", "assign", "accept", "pickup", "deliver"]
+
+
+def test_distance_m_is_the_sum_of_the_road_route_legs(net):
+    scenario, (driver_node, pickup, dropoff) = two_node_scenario(net)
+    out = run_dry(net, scenario)
+    assigned = rest(out, "/assign")[0]["body"]["driver_id"]
+    start = {"D0001": driver_node, "D0002": net.node_ids[2000]}[assigned]
+    expected = net.road_length_m(start, pickup) + net.road_length_m(pickup, dropoff)
+    sent = rest(out, "/deliver")[0]["body"]["distance_m"]
+    assert abs(sent - expected) < 0.2  # rounded to 0.1 m once
+    assert sent > 0
+
+
+def test_run_stops_early_when_all_scenario_orders_are_delivered(net):
+    scenario, _ = two_node_scenario(net)
+    ticks = {m["tick"] for m in run_dry(net, scenario)}
+    assert max(ticks) < 240 * 60 / 10 - 1
+
+
+def test_nearest_driver_rule_picks_the_closer_driver(net):
+    scenario, (driver_node, pickup, _) = two_node_scenario(net)
+    out = run_dry(net, scenario)
+    chosen = rest(out, "/assign")[0]["body"]["driver_id"]
+    far = net.road_length_m(driver_node, pickup), net.road_length_m(net.node_ids[2000], pickup)
+    assert chosen == ("D0001" if far[0] <= far[1] else "D0002")
+
+
+def test_orders_are_created_at_their_minute_with_a_scenario_ref(net):
+    scenario, _ = two_node_scenario(net, orders=[
+        {"ref": "t-01", "at_min": 2, "pickup": {"lat": 13.05, "lng": 80.25}, "dropoff": {"lat": 13.06, "lng": 80.26}, "deadline_min": 60}],
+        dispatch="none", lockstep=False, duration_min=5)
+    created = rest(run_dry(net, scenario), "/orders")
+    assert len(created) == 1 and created[0]["body"]["scenario_ref"] == "t-01"
+    assert created[0]["tick"] == 12 and created[0]["body"]["deadline"] == "2026-12-23T10:00:00+05:30"
+
+
+def test_rejecting_driver_sends_reject_and_order_goes_back_to_waiting(net):
+    scenario, _ = two_node_scenario(net, driver_behaviour={"auto_accept": True, "accept_delay_s": [1, 2], "reject_rate": 1.0},
+                                    duration_min=3)
+    out = run_dry(net, scenario)
+    assert rest(out, "/reject") and not rest(out, "/accept")
+    assert len(rest(out, "/assign")) >= 2  # offered again after the reject
+
+
+def test_lockstep_wraps_each_tick_in_paused_then_unpaused_clock_messages(net):
+    scenario, _ = two_node_scenario(net, duration_min=10)
+    out = run_dry(net, scenario)
+    state = None
+    for m in out:
+        if m["channel"] == "ws" and m["msg"]["type"] == "clock":
+            state = m["msg"]["paused"]
+        elif m["channel"] == "rest" and m["path"] != "/api/admin/reset":
+            assert state is True, "backend calls must happen while the clock is paused"
+        elif m["channel"] == "ws" and m["msg"]["type"] == "gps_batch":
+            assert state is False
+
+
+def test_pause_stops_the_clock_until_resume(net):
+    sim, out = new_sim(net, make_scenario(duration_min=2, noise={}))
+    sim.pause()
+
+    async def scenario():
+        task = asyncio.create_task(sim.run())
+        await asyncio.sleep(0.05)
+        assert not gps_batches(lines(out)), "no GPS while paused"
+        assert any(m["msg"].get("paused") for m in lines(out) if m["channel"] == "ws")
+        sim.resume()
+        await task
+
+    asyncio.run(scenario())
+    assert gps_batches(lines(out))
+
+
+def test_wandering_drivers_pick_up_mid_route_and_still_deliver_everything(net):
+    """Non-lockstep, background calls, drivers accept while driving somewhere else."""
+    from pathlib import Path
+
+    from sim.scenario import load
+    path = Path(__file__).resolve().parents[1] / "scenarios" / "normal_shift.json"
+    out = run_dry(net, load(path).with_overrides(dispatch="rule"))
+    delivers = rest(out, "/deliver")
+    assert len(delivers) == 36
+    by_order = {m["path"].split("/")[3]: m["body"]["distance_m"] for m in delivers}
+    created = {f"O{i + 1:05d}": m["body"] for i, m in enumerate(rest(out, "/orders"))}
+    for order_id, distance in by_order.items():
+        trip = net.road_length_m(net.nearest_node((created[order_id]["pickup"]["lat"], created[order_id]["pickup"]["lng"])),
+                                 net.nearest_node((created[order_id]["dropoff"]["lat"], created[order_id]["dropoff"]["lng"])))
+        assert distance >= trip - 0.2  # the drive to the pickup comes on top of the trip

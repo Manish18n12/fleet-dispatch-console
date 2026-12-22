@@ -1,0 +1,500 @@
+{
+  "name": "normal_shift",
+  "seed": 42,
+  "start": "2026-12-23T09:00:00+05:30",
+  "duration_min": 120,
+  "speed": 10,
+  "drivers": {
+    "count": 50,
+    "start": "random_on_graph"
+  },
+  "noise": {
+    "drop_rate": 0.02,
+    "bad_reading_rate": 0.03,
+    "bad_reading_m": [
+      20,
+      80
+    ]
+  },
+  "driver_behaviour": {
+    "auto_accept": true,
+    "accept_delay_s": [
+      2,
+      8
+    ],
+    "reject_rate": 0.0
+  },
+  "idle": "wander",
+  "lockstep": false,
+  "dispatch": "none",
+  "orders": [
+    {
+      "ref": "ns-01",
+      "at_min": 2.6,
+      "pickup": {
+        "lat": 13.091413,
+        "lng": 80.275272
+      },
+      "dropoff": {
+        "lat": 13.02665,
+        "lng": 80.266034
+      },
+      "deadline_min": 54.6
+    },
+    {
+      "ref": "ns-02",
+      "at_min": 6.4,
+      "pickup": {
+        "lat": 13.074438,
+        "lng": 80.221409
+      },
+      "dropoff": {
+        "lat": 13.049857,
+        "lng": 80.249781
+      },
+      "deadline_min": 50.8
+    },
+    {
+      "ref": "ns-03",
+      "at_min": 14.1,
+      "pickup": {
+        "lat": 12.996849,
+        "lng": 80.256614
+      },
+      "dropoff": {
+        "lat": 13.023823,
+        "lng": 80.273555
+      },
+      "deadline_min": 53.3
+    },
+    {
+      "ref": "ns-04",
+      "at_min": 15.7,
+      "pickup": {
+        "lat": 12.917217,
+        "lng": 80.229833
+      },
+      "dropoff": {
+        "lat": 12.984148,
+        "lng": 80.238408
+      },
+      "deadline_min": 63.7
+    },
+    {
+      "ref": "ns-05",
+      "at_min": 17.4,
+      "pickup": {
+        "lat": 13.1039,
+        "lng": 80.275949
+      },
+      "dropoff": {
+        "lat": 13.066598,
+        "lng": 80.269497
+      },
+      "deadline_min": 55.9
+    },
+    {
+      "ref": "ns-06",
+      "at_min": 18.3,
+      "pickup": {
+        "lat": 13.050546,
+        "lng": 80.280162
+      },
+      "dropoff": {
+        "lat": 12.984685,
+        "lng": 80.252147
+      },
+      "deadline_min": 75.4
+    },
+    {
+      "ref": "ns-07",
+      "at_min": 19.9,
+      "pickup": {
+        "lat": 13.02075,
+        "lng": 80.269744
+      },
+      "dropoff": {
+        "lat": 13.088918,
+        "lng": 80.290396
+      },
+      "deadline_min": 65.8
+    },
+    {
+      "ref": "ns-08",
+      "at_min": 20.2,
+      "pickup": {
+        "lat": 12.94905,
+        "lng": 80.240697
+      },
+      "dropoff": {
+        "lat": 13.002136,
+        "lng": 80.267993
+      },
+      "deadline_min": 67.7
+    },
+    {
+      "ref": "ns-09",
+      "at_min": 24.1,
+      "pickup": {
+        "lat": 13.10726,
+        "lng": 80.24523
+      },
+      "dropoff": {
+        "lat": 13.048219,
+        "lng": 80.261617
+      },
+      "deadline_min": 75.6
+    },
+    {
+      "ref": "ns-10",
+      "at_min": 24.9,
+      "pickup": {
+        "lat": 13.045395,
+        "lng": 80.260626
+      },
+      "dropoff": {
+        "lat": 13.084297,
+        "lng": 80.270516
+      },
+      "deadline_min": 70.0
+    },
+    {
+      "ref": "ns-11",
+      "at_min": 25.5,
+      "pickup": {
+        "lat": 13.025428,
+        "lng": 80.206998
+      },
+      "dropoff": {
+        "lat": 13.052638,
+        "lng": 80.241774
+      },
+      "deadline_min": 68.8
+    },
+    {
+      "ref": "ns-12",
+      "at_min": 33.1,
+      "pickup": {
+        "lat": 12.914728,
+        "lng": 80.229495
+      },
+      "dropoff": {
+        "lat": 12.943425,
+        "lng": 80.237372
+      },
+      "deadline_min": 76.8
+    },
+    {
+      "ref": "ns-13",
+      "at_min": 35.9,
+      "pickup": {
+        "lat": 13.125097,
+        "lng": 80.290141
+      },
+      "dropoff": {
+        "lat": 13.080692,
+        "lng": 80.265233
+      },
+      "deadline_min": 83.0
+    },
+    {
+      "ref": "ns-14",
+      "at_min": 36.0,
+      "pickup": {
+        "lat": 13.041672,
+        "lng": 80.264731
+      },
+      "dropoff": {
+        "lat": 13.073709,
+        "lng": 80.276427
+      },
+      "deadline_min": 76.8
+    },
+    {
+      "ref": "ns-15",
+      "at_min": 39.0,
+      "pickup": {
+        "lat": 12.986193,
+        "lng": 80.249887
+      },
+      "dropoff": {
+        "lat": 13.04863,
+        "lng": 80.246277
+      },
+      "deadline_min": 95.6
+    },
+    {
+      "ref": "ns-16",
+      "at_min": 40.2,
+      "pickup": {
+        "lat": 12.958141,
+        "lng": 80.248931
+      },
+      "dropoff": {
+        "lat": 12.994422,
+        "lng": 80.249775
+      },
+      "deadline_min": 80.7
+    },
+    {
+      "ref": "ns-17",
+      "at_min": 42.8,
+      "pickup": {
+        "lat": 13.080679,
+        "lng": 80.265132
+      },
+      "dropoff": {
+        "lat": 13.075389,
+        "lng": 80.232058
+      },
+      "deadline_min": 77.3
+    },
+    {
+      "ref": "ns-18",
+      "at_min": 49.7,
+      "pickup": {
+        "lat": 13.053918,
+        "lng": 80.264214
+      },
+      "dropoff": {
+        "lat": 13.115294,
+        "lng": 80.265727
+      },
+      "deadline_min": 98.4
+    },
+    {
+      "ref": "ns-19",
+      "at_min": 53.3,
+      "pickup": {
+        "lat": 13.006683,
+        "lng": 80.220736
+      },
+      "dropoff": {
+        "lat": 12.970562,
+        "lng": 80.218869
+      },
+      "deadline_min": 90.3
+    },
+    {
+      "ref": "ns-20",
+      "at_min": 54.9,
+      "pickup": {
+        "lat": 12.950007,
+        "lng": 80.23544
+      },
+      "dropoff": {
+        "lat": 13.005789,
+        "lng": 80.202667
+      },
+      "deadline_min": 112.8
+    },
+    {
+      "ref": "ns-21",
+      "at_min": 55.7,
+      "pickup": {
+        "lat": 13.098539,
+        "lng": 80.251086
+      },
+      "dropoff": {
+        "lat": 13.07326,
+        "lng": 80.260769
+      },
+      "deadline_min": 90.7
+    },
+    {
+      "ref": "ns-22",
+      "at_min": 58.6,
+      "pickup": {
+        "lat": 13.052756,
+        "lng": 80.241127
+      },
+      "dropoff": {
+        "lat": 13.102232,
+        "lng": 80.194111
+      },
+      "deadline_min": 111.6
+    },
+    {
+      "ref": "ns-23",
+      "at_min": 59.7,
+      "pickup": {
+        "lat": 13.029523,
+        "lng": 80.245761
+      },
+      "dropoff": {
+        "lat": 13.086926,
+        "lng": 80.258891
+      },
+      "deadline_min": 112.4
+    },
+    {
+      "ref": "ns-24",
+      "at_min": 60.3,
+      "pickup": {
+        "lat": 12.935641,
+        "lng": 80.235712
+      },
+      "dropoff": {
+        "lat": 12.928507,
+        "lng": 80.200357
+      },
+      "deadline_min": 116.1
+    },
+    {
+      "ref": "ns-25",
+      "at_min": 60.7,
+      "pickup": {
+        "lat": 13.134447,
+        "lng": 80.297222
+      },
+      "dropoff": {
+        "lat": 13.136101,
+        "lng": 80.258669
+      },
+      "deadline_min": 110.8
+    },
+    {
+      "ref": "ns-26",
+      "at_min": 62.9,
+      "pickup": {
+        "lat": 13.051689,
+        "lng": 80.250831
+      },
+      "dropoff": {
+        "lat": 13.094925,
+        "lng": 80.198737
+      },
+      "deadline_min": 119.0
+    },
+    {
+      "ref": "ns-27",
+      "at_min": 65.4,
+      "pickup": {
+        "lat": 13.019808,
+        "lng": 80.224586
+      },
+      "dropoff": {
+        "lat": 13.050299,
+        "lng": 80.212178
+      },
+      "deadline_min": 106.6
+    },
+    {
+      "ref": "ns-28",
+      "at_min": 69.4,
+      "pickup": {
+        "lat": 12.949737,
+        "lng": 80.236334
+      },
+      "dropoff": {
+        "lat": 12.995677,
+        "lng": 80.267625
+      },
+      "deadline_min": 115.9
+    },
+    {
+      "ref": "ns-29",
+      "at_min": 74.5,
+      "pickup": {
+        "lat": 13.097789,
+        "lng": 80.239361
+      },
+      "dropoff": {
+        "lat": 13.094011,
+        "lng": 80.268461
+      },
+      "deadline_min": 111.8
+    },
+    {
+      "ref": "ns-30",
+      "at_min": 75.5,
+      "pickup": {
+        "lat": 13.053679,
+        "lng": 80.225132
+      },
+      "dropoff": {
+        "lat": 13.006942,
+        "lng": 80.25798
+      },
+      "deadline_min": 129.8
+    },
+    {
+      "ref": "ns-31",
+      "at_min": 76.6,
+      "pickup": {
+        "lat": 12.970973,
+        "lng": 80.249734
+      },
+      "dropoff": {
+        "lat": 13.003795,
+        "lng": 80.211504
+      },
+      "deadline_min": 127.6
+    },
+    {
+      "ref": "ns-32",
+      "at_min": 82.5,
+      "pickup": {
+        "lat": 12.949208,
+        "lng": 80.254786
+      },
+      "dropoff": {
+        "lat": 12.942678,
+        "lng": 80.236576
+      },
+      "deadline_min": 137.4
+    },
+    {
+      "ref": "ns-33",
+      "at_min": 83.4,
+      "pickup": {
+        "lat": 13.143972,
+        "lng": 80.220766
+      },
+      "dropoff": {
+        "lat": 13.129085,
+        "lng": 80.241587
+      },
+      "deadline_min": 115.2
+    },
+    {
+      "ref": "ns-34",
+      "at_min": 90.5,
+      "pickup": {
+        "lat": 13.044564,
+        "lng": 80.266785
+      },
+      "dropoff": {
+        "lat": 12.982737,
+        "lng": 80.254669
+      },
+      "deadline_min": 144.4
+    },
+    {
+      "ref": "ns-35",
+      "at_min": 95.6,
+      "pickup": {
+        "lat": 13.029976,
+        "lng": 80.20981
+      },
+      "dropoff": {
+        "lat": 13.074166,
+        "lng": 80.252797
+      },
+      "deadline_min": 150.0
+    },
+    {
+      "ref": "ns-36",
+      "at_min": 97.3,
+      "pickup": {
+        "lat": 12.948683,
+        "lng": 80.240571
+      },
+      "dropoff": {
+        "lat": 12.914666,
+        "lng": 80.229353
+      },
+      "deadline_min": 138.4
+    }
+  ]
+}

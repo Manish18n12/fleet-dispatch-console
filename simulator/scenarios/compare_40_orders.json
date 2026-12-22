@@ -1,0 +1,552 @@
+{
+  "name": "compare_40_orders",
+  "seed": 42,
+  "start": "2026-12-23T09:00:00+05:30",
+  "duration_min": 240,
+  "speed": 10,
+  "drivers": {
+    "count": 10,
+    "start": "random_on_graph"
+  },
+  "noise": {
+    "drop_rate": 0.02,
+    "bad_reading_rate": 0.03,
+    "bad_reading_m": [
+      20,
+      80
+    ]
+  },
+  "driver_behaviour": {
+    "auto_accept": true,
+    "accept_delay_s": [
+      2,
+      8
+    ],
+    "reject_rate": 0.0
+  },
+  "idle": "park",
+  "lockstep": true,
+  "dispatch": "rule",
+  "orders": [
+    {
+      "ref": "c40-01",
+      "at_min": 1.7,
+      "pickup": {
+        "lat": 13.144305,
+        "lng": 80.296871
+      },
+      "dropoff": {
+        "lat": 13.115724,
+        "lng": 80.289129
+      },
+      "deadline_min": 23.1
+    },
+    {
+      "ref": "c40-02",
+      "at_min": 2.9,
+      "pickup": {
+        "lat": 13.078814,
+        "lng": 80.270501
+      },
+      "dropoff": {
+        "lat": 13.027581,
+        "lng": 80.245084
+      },
+      "deadline_min": 38.2
+    },
+    {
+      "ref": "c40-03",
+      "at_min": 3.7,
+      "pickup": {
+        "lat": 12.983489,
+        "lng": 80.231374
+      },
+      "dropoff": {
+        "lat": 12.963396,
+        "lng": 80.24656
+      },
+      "deadline_min": 27.6
+    },
+    {
+      "ref": "c40-04",
+      "at_min": 3.7,
+      "pickup": {
+        "lat": 12.9552,
+        "lng": 80.234986
+      },
+      "dropoff": {
+        "lat": 13.013107,
+        "lng": 80.20976
+      },
+      "deadline_min": 47.9
+    },
+    {
+      "ref": "c40-05",
+      "at_min": 5.1,
+      "pickup": {
+        "lat": 13.119361,
+        "lng": 80.225224
+      },
+      "dropoff": {
+        "lat": 13.082808,
+        "lng": 80.200266
+      },
+      "deadline_min": 39.5
+    },
+    {
+      "ref": "c40-06",
+      "at_min": 15.6,
+      "pickup": {
+        "lat": 13.04428,
+        "lng": 80.212248
+      },
+      "dropoff": {
+        "lat": 13.00554,
+        "lng": 80.197098
+      },
+      "deadline_min": 44.1
+    },
+    {
+      "ref": "c40-07",
+      "at_min": 16.3,
+      "pickup": {
+        "lat": 12.984887,
+        "lng": 80.252095
+      },
+      "dropoff": {
+        "lat": 12.987427,
+        "lng": 80.218352
+      },
+      "deadline_min": 41.7
+    },
+    {
+      "ref": "c40-08",
+      "at_min": 24.1,
+      "pickup": {
+        "lat": 12.944989,
+        "lng": 80.238938
+      },
+      "dropoff": {
+        "lat": 12.973823,
+        "lng": 80.209642
+      },
+      "deadline_min": 53.3
+    },
+    {
+      "ref": "c40-09",
+      "at_min": 26.1,
+      "pickup": {
+        "lat": 13.128327,
+        "lng": 80.289197
+      },
+      "dropoff": {
+        "lat": 13.081529,
+        "lng": 80.274008
+      },
+      "deadline_min": 55.6
+    },
+    {
+      "ref": "c40-10",
+      "at_min": 26.1,
+      "pickup": {
+        "lat": 13.037459,
+        "lng": 80.212442
+      },
+      "dropoff": {
+        "lat": 12.987609,
+        "lng": 80.255647
+      },
+      "deadline_min": 62.6
+    },
+    {
+      "ref": "c40-11",
+      "at_min": 26.3,
+      "pickup": {
+        "lat": 12.986224,
+        "lng": 80.241117
+      },
+      "dropoff": {
+        "lat": 12.959358,
+        "lng": 80.214213
+      },
+      "deadline_min": 49.6
+    },
+    {
+      "ref": "c40-12",
+      "at_min": 27.0,
+      "pickup": {
+        "lat": 12.905508,
+        "lng": 80.228254
+      },
+      "dropoff": {
+        "lat": 12.947366,
+        "lng": 80.240235
+      },
+      "deadline_min": 59.2
+    },
+    {
+      "ref": "c40-13",
+      "at_min": 29.1,
+      "pickup": {
+        "lat": 13.131679,
+        "lng": 80.292038
+      },
+      "dropoff": {
+        "lat": 13.07412,
+        "lng": 80.276868
+      },
+      "deadline_min": 60.6
+    },
+    {
+      "ref": "c40-14",
+      "at_min": 31.0,
+      "pickup": {
+        "lat": 13.051471,
+        "lng": 80.249906
+      },
+      "dropoff": {
+        "lat": 13.054041,
+        "lng": 80.227749
+      },
+      "deadline_min": 57.8
+    },
+    {
+      "ref": "c40-15",
+      "at_min": 32.3,
+      "pickup": {
+        "lat": 13.012364,
+        "lng": 80.22126
+      },
+      "dropoff": {
+        "lat": 13.019048,
+        "lng": 80.261578
+      },
+      "deadline_min": 57.8
+    },
+    {
+      "ref": "c40-16",
+      "at_min": 34.4,
+      "pickup": {
+        "lat": 12.947527,
+        "lng": 80.254214
+      },
+      "dropoff": {
+        "lat": 12.978032,
+        "lng": 80.240915
+      },
+      "deadline_min": 65.1
+    },
+    {
+      "ref": "c40-17",
+      "at_min": 35.5,
+      "pickup": {
+        "lat": 13.115762,
+        "lng": 80.244237
+      },
+      "dropoff": {
+        "lat": 13.097144,
+        "lng": 80.260507
+      },
+      "deadline_min": 57.1
+    },
+    {
+      "ref": "c40-18",
+      "at_min": 39.2,
+      "pickup": {
+        "lat": 13.058819,
+        "lng": 80.240233
+      },
+      "dropoff": {
+        "lat": 13.069116,
+        "lng": 80.2566
+      },
+      "deadline_min": 59.2
+    },
+    {
+      "ref": "c40-19",
+      "at_min": 45.0,
+      "pickup": {
+        "lat": 13.019,
+        "lng": 80.267459
+      },
+      "dropoff": {
+        "lat": 13.046095,
+        "lng": 80.256451
+      },
+      "deadline_min": 70.4
+    },
+    {
+      "ref": "c40-20",
+      "at_min": 47.3,
+      "pickup": {
+        "lat": 12.933665,
+        "lng": 80.23276
+      },
+      "dropoff": {
+        "lat": 12.987476,
+        "lng": 80.195598
+      },
+      "deadline_min": 84.6
+    },
+    {
+      "ref": "c40-21",
+      "at_min": 48.1,
+      "pickup": {
+        "lat": 13.119523,
+        "lng": 80.232281
+      },
+      "dropoff": {
+        "lat": 13.104083,
+        "lng": 80.274769
+      },
+      "deadline_min": 75.4
+    },
+    {
+      "ref": "c40-22",
+      "at_min": 48.8,
+      "pickup": {
+        "lat": 13.071161,
+        "lng": 80.22298
+      },
+      "dropoff": {
+        "lat": 13.054923,
+        "lng": 80.254611
+      },
+      "deadline_min": 76.0
+    },
+    {
+      "ref": "c40-23",
+      "at_min": 50.2,
+      "pickup": {
+        "lat": 13.003235,
+        "lng": 80.196213
+      },
+      "dropoff": {
+        "lat": 12.953099,
+        "lng": 80.248455
+      },
+      "deadline_min": 98.8
+    },
+    {
+      "ref": "c40-24",
+      "at_min": 69.0,
+      "pickup": {
+        "lat": 12.933691,
+        "lng": 80.232672
+      },
+      "dropoff": {
+        "lat": 12.99839,
+        "lng": 80.207411
+      },
+      "deadline_min": 108.8
+    },
+    {
+      "ref": "c40-25",
+      "at_min": 72.0,
+      "pickup": {
+        "lat": 13.108953,
+        "lng": 80.267241
+      },
+      "dropoff": {
+        "lat": 13.038495,
+        "lng": 80.25907
+      },
+      "deadline_min": 111.6
+    },
+    {
+      "ref": "c40-26",
+      "at_min": 73.5,
+      "pickup": {
+        "lat": 13.058014,
+        "lng": 80.265228
+      },
+      "dropoff": {
+        "lat": 13.003577,
+        "lng": 80.268877
+      },
+      "deadline_min": 108.2
+    },
+    {
+      "ref": "c40-27",
+      "at_min": 79.8,
+      "pickup": {
+        "lat": 12.980471,
+        "lng": 80.252633
+      },
+      "dropoff": {
+        "lat": 13.039139,
+        "lng": 80.234667
+      },
+      "deadline_min": 114.7
+    },
+    {
+      "ref": "c40-28",
+      "at_min": 83.4,
+      "pickup": {
+        "lat": 12.944571,
+        "lng": 80.23833
+      },
+      "dropoff": {
+        "lat": 12.979812,
+        "lng": 80.252735
+      },
+      "deadline_min": 104.9
+    },
+    {
+      "ref": "c40-29",
+      "at_min": 83.9,
+      "pickup": {
+        "lat": 13.083325,
+        "lng": 80.225403
+      },
+      "dropoff": {
+        "lat": 13.073884,
+        "lng": 80.252419
+      },
+      "deadline_min": 106.6
+    },
+    {
+      "ref": "c40-30",
+      "at_min": 84.1,
+      "pickup": {
+        "lat": 13.056698,
+        "lng": 80.256672
+      },
+      "dropoff": {
+        "lat": 13.071627,
+        "lng": 80.241648
+      },
+      "deadline_min": 107.4
+    },
+    {
+      "ref": "c40-31",
+      "at_min": 84.7,
+      "pickup": {
+        "lat": 13.029386,
+        "lng": 80.260278
+      },
+      "dropoff": {
+        "lat": 13.058296,
+        "lng": 80.265468
+      },
+      "deadline_min": 110.2
+    },
+    {
+      "ref": "c40-32",
+      "at_min": 86.6,
+      "pickup": {
+        "lat": 12.908854,
+        "lng": 80.228692
+      },
+      "dropoff": {
+        "lat": 12.97318,
+        "lng": 80.250318
+      },
+      "deadline_min": 116.5
+    },
+    {
+      "ref": "c40-33",
+      "at_min": 86.9,
+      "pickup": {
+        "lat": 13.097937,
+        "lng": 80.251435
+      },
+      "dropoff": {
+        "lat": 13.052559,
+        "lng": 80.25098
+      },
+      "deadline_min": 116.2
+    },
+    {
+      "ref": "c40-34",
+      "at_min": 88.3,
+      "pickup": {
+        "lat": 13.033519,
+        "lng": 80.238269
+      },
+      "dropoff": {
+        "lat": 13.043394,
+        "lng": 80.279798
+      },
+      "deadline_min": 116.3
+    },
+    {
+      "ref": "c40-35",
+      "at_min": 88.5,
+      "pickup": {
+        "lat": 13.016059,
+        "lng": 80.225671
+      },
+      "dropoff": {
+        "lat": 13.077448,
+        "lng": 80.225041
+      },
+      "deadline_min": 123.6
+    },
+    {
+      "ref": "c40-36",
+      "at_min": 92.9,
+      "pickup": {
+        "lat": 12.943342,
+        "lng": 80.253522
+      },
+      "dropoff": {
+        "lat": 12.960904,
+        "lng": 80.245343
+      },
+      "deadline_min": 125.4
+    },
+    {
+      "ref": "c40-37",
+      "at_min": 95.3,
+      "pickup": {
+        "lat": 13.121271,
+        "lng": 80.286505
+      },
+      "dropoff": {
+        "lat": 13.085583,
+        "lng": 80.24528
+      },
+      "deadline_min": 130.7
+    },
+    {
+      "ref": "c40-38",
+      "at_min": 97.9,
+      "pickup": {
+        "lat": 13.074955,
+        "lng": 80.218651
+      },
+      "dropoff": {
+        "lat": 13.043375,
+        "lng": 80.274282
+      },
+      "deadline_min": 130.4
+    },
+    {
+      "ref": "c40-39",
+      "at_min": 98.1,
+      "pickup": {
+        "lat": 12.994422,
+        "lng": 80.249775
+      },
+      "dropoff": {
+        "lat": 12.987427,
+        "lng": 80.218352
+      },
+      "deadline_min": 125.6
+    },
+    {
+      "ref": "c40-40",
+      "at_min": 99.3,
+      "pickup": {
+        "lat": 12.933055,
+        "lng": 80.236154
+      },
+      "dropoff": {
+        "lat": 12.99572,
+        "lng": 80.267628
+      },
+      "deadline_min": 138.7
+    }
+  ]
+}

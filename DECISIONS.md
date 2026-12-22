@@ -51,3 +51,16 @@ Key technical choices, what else we considered, and what we gave up. Newest at t
 | Own tiny migration runner (`backend/app/db/migrate.py`) | Runs each `.sql` file once, recorded in `schema_migrations`. 25 lines, plain SQL that matches CONTRACTS.md. | Alembic (more to learn, generates Python), Docker init scripts (only run on an empty volume) |
 | Vite server forwards `/api`, `/health`, `/ws` to the backend | The browser talks to one address, so no CORS setup and no backend URL baked into the build. | CORS on the backend |
 | Versions pinned to releases at least two weeks old | Fresh releases sometimes break; pins make a fresh clone build the same. | latest |
+
+## Simulator (23 Dec)
+
+### 6. Road graph has main roads only
+- **Chosen:** motorway, trunk, primary, secondary, tertiary, their `_link` roads and `unclassified`, largest strongly connected part. 2,937 junctions, 5,883 road pieces, 2.3 MB. Every zone has roads (North 655, Central 1,021, South 576, OMR 210 junctions).
+- **Considered:** adding `residential` streets.
+- **Why:** the free OpenStreetMap download server (Overpass) was full on both tries, and the file goes into git, so it must stay small (limit we set: 25 MB). Main roads are enough to show real road movement, routes and ETAs in a city.
+- **Trade-off:** pickups and dropoffs snap to the nearest main-road junction, so the last few hundred metres of a real delivery are not driven, and some routes are a little longer than a local driver's. The same graph is used in both AI and rule runs, so the comparison stays fair. To try a denser graph later: `python scripts/build_graph.py --classes plus_residential` (check the size).
+
+### 7. One road-speed file
+- **Chosen:** `simulator/data/road_speeds.json`, read by the simulator and (through the same read-only mount) the backend.
+- **Considered:** a speed table in the simulator code and a copy in the backend code.
+- **Trade-off:** one small file to load at start. In return ETAs and real (simulated) arrival times can't drift apart because someone changed one copy.

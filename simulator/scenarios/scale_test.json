@@ -1,0 +1,31 @@
+{
+  "name": "scale_test",
+  "seed": 42,
+  "start": "2026-12-23T09:00:00+05:30",
+  "duration_min": 60,
+  "speed": 10,
+  "drivers": {
+    "count": 50,
+    "start": "random_on_graph"
+  },
+  "noise": {
+    "drop_rate": 0.02,
+    "bad_reading_rate": 0.03,
+    "bad_reading_m": [
+      20,
+      80
+    ]
+  },
+  "driver_behaviour": {
+    "auto_accept": true,
+    "accept_delay_s": [
+      2,
+      8
+    ],
+    "reject_rate": 0.0
+  },
+  "idle": "wander",
+  "lockstep": false,
+  "dispatch": "none",
+  "orders": []
+}
