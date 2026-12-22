@@ -14,12 +14,18 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from sim.geo import haversine_m  # noqa: E402
-from sim.roadgraph import RoadNetwork  # noqa: E402
-from sim.scenario import ZONES  # noqa: E402
+from sim.roadgraph import Box, RoadNetwork  # noqa: E402
 
 START = "2026-12-23T09:00:00+05:30"
 NOISE = {"drop_rate": 0.02, "bad_reading_rate": 0.03, "bad_reading_m": [20, 80]}
 TRIP_KM = (2.0, 8.0)  # straight-line pickup to dropoff
+# Where pickups may be. Kept apart from the delivery zones, so changing a zone never changes the orders.
+PICKUP_AREAS = (
+    Box(south=13.08, north=13.15, west=80.22, east=80.30),
+    Box(south=13.03, north=13.08, west=80.20, east=80.29),
+    Box(south=12.97, north=13.03, west=80.19, east=80.27),
+    Box(south=12.90, north=12.97, west=80.22, east=80.26),
+)
 
 
 def point(net: RoadNetwork, node: str) -> dict:
@@ -29,12 +35,12 @@ def point(net: RoadNetwork, node: str) -> dict:
 
 def make_orders(net: RoadNetwork, rng: random.Random, prefix: str, count: int, last_at_min: float,
                 slack_min: float, slack_factor: float) -> list[dict]:
-    """Pickups cycle through the four zones; deadline = created + slack + factor * driving time of the trip."""
-    zone_nodes = [net.nodes_in(box) for box in ZONES.values()]
+    """Pickups cycle through the four areas; deadline = created + slack + factor * driving time of the trip."""
+    area_nodes = [net.nodes_in(area) for area in PICKUP_AREAS]
     at_mins = sorted(round(rng.uniform(1, last_at_min), 1) for _ in range(count))
     orders = []
     for i, at_min in enumerate(at_mins):
-        pickup = rng.choice(zone_nodes[i % len(zone_nodes)])
+        pickup = rng.choice(area_nodes[i % len(area_nodes)])
         near = [n for n in net.node_ids
                 if TRIP_KM[0] * 1000 <= haversine_m(net.coords[pickup], net.coords[n]) <= TRIP_KM[1] * 1000]
         dropoff = rng.choice(near)

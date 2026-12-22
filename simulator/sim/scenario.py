@@ -7,12 +7,12 @@ from pathlib import Path
 from sim.geo import LatLng
 from sim.roadgraph import Box
 
-# Same rectangles the backend seeds (see README).
+# Same rectangles the backend seeds (backend/app/db/seed.py, which says why they look like this).
 ZONES: dict[str, Box] = {
-    "Z-NORTH": Box(south=13.08, north=13.15, west=80.22, east=80.30),
-    "Z-CENTRAL": Box(south=13.03, north=13.08, west=80.20, east=80.29),
-    "Z-SOUTH": Box(south=12.97, north=13.03, west=80.19, east=80.27),
-    "Z-OMR": Box(south=12.90, north=12.97, west=80.22, east=80.26),
+    "Z-NORTH": Box(south=13.08, north=13.155, west=80.185, east=80.305),
+    "Z-CENTRAL": Box(south=13.03, north=13.08, west=80.185, east=80.305),
+    "Z-SOUTH": Box(south=12.97, north=13.03, west=80.185, east=80.305),
+    "Z-OMR": Box(south=12.895, north=12.97, west=80.185, east=80.305),
 }
 DISPATCH_MODES = ("none", "rule", "ai")
 IDLE_MODES = ("wander", "park")

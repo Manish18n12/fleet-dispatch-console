@@ -86,5 +86,5 @@ Docker: `docker build -t sim simulator` then `docker run --rm sim --scenario sce
 
 `drivers` may be `{"count": N, "start": "random_on_graph"}` (spread over the four zones in turn) or a
 list of `{id, lat, lng}` (also accepted as the value of `start`). Zone rectangles used for spreading:
-Z-NORTH lat 13.08-13.15 lng 80.22-80.30; Z-CENTRAL 13.03-13.08, 80.20-80.29; Z-SOUTH 12.97-13.03,
-80.19-80.27; Z-OMR 12.90-12.97, 80.22-80.26.
+Z-NORTH lat 13.08-13.155; Z-CENTRAL 13.03-13.08; Z-SOUTH 12.97-13.03; Z-OMR 12.895-12.97; all lng 80.185-80.305.
+Together they cover every road in the graph.

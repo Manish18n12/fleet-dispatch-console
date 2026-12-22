@@ -109,5 +109,10 @@ Key technical choices, what else we considered, and what we gave up. Newest at t
 - **Considered:** each request handing its event straight to the open pages; Postgres `LISTEN/NOTIFY`.
 - **Trade-off:** an event can be 250 ms late and there is one tiny query every 250 ms. In return only committed events are sent, always in order, and code that writes an event can't forget to send it.
 
-### 12. Known limits
+### 12. Zones are four strips over the whole road area
+- **Chosen:** North, Central, South and OMR each run across the full width of the road graph and share their borders. A test checks every road point.
+- **Considered:** the earlier smaller boxes (drivers on western roads were in no zone); real district borders.
+- **Trade-off:** the strips are simple, not true districts: the OMR strip also holds roads west of the real OMR. In return every driver and order always belongs to exactly one zone.
+
+### 13. Known limits
 - `/api/admin/reset` and `/ws/ingest` have no login. That is fine on a laptop, not on the internet.
