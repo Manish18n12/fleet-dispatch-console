@@ -34,6 +34,9 @@ python -m sim --scenario scenarios/compare_40_orders.json --dry-run --out run.js
 
 If the backend is not reachable the simulator prints a clear message and retries every 3 s.
 
+**With docker compose:** `docker compose up` already runs a normal shift. Only one simulator may run at a
+time (two would send GPS for the same drivers), so stop that one first: `docker compose stop simulator`.
+
 ## Setup and tests
 
 ```bash
@@ -75,7 +78,8 @@ Docker: `docker build -t sim simulator` then `docker run --rm sim --scenario sce
 - **Human takeover.** `control: human` stops GPS for that driver and drops the simulator's own offer or
   job (the tab owns them now). `control: sim` puts the driver on the road at the given `loc` and it
   carries on as an idle driver.
-- **Ends** at `duration_min`, or earlier when every scenario order has been delivered.
+- **Ends** at `duration_min`, or earlier when every scenario order is finished and the
+  simulator dispatches (`rule` or `ai`). With `dispatch: none` people are working, so the shift goes on.
 
 ## Scenario file extras
 

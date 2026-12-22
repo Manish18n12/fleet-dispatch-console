@@ -6,13 +6,14 @@ through /api/admin/reset when a run starts (CONTRACTS.md section 2).
 
 import random
 from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
+from datetime import datetime
 
 import asyncpg
 
+from app.timeutil import IST
+
 SEED = 42
 DRIVER_COUNT = 50
-IST = timezone(timedelta(hours=5, minutes=30))
 SIM_START = datetime(2026, 12, 23, 9, 0, tzinfo=IST)
 
 

@@ -94,4 +94,5 @@ export type DispatchMessage =
   | { type: "locations"; server_sent_at: number; drivers: DriverLocation[] }
   | { type: "event"; event_id: number; event_type: string; sim_ts: string | null; payload: unknown }
   | ({ type: "clock" } & ClockState)
+  | { type: "ping" }
   | { type: "error"; code: string; message?: string };

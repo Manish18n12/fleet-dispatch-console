@@ -112,3 +112,10 @@ def test_wandering_drivers_pick_up_mid_route_and_still_deliver_everything(net):
         trip = net.road_length_m(net.nearest_node((created[order_id]["pickup"]["lat"], created[order_id]["pickup"]["lng"])),
                                  net.nearest_node((created[order_id]["dropoff"]["lat"], created[order_id]["dropoff"]["lng"])))
         assert distance >= trip - 0.2  # the drive to the pickup comes on top of the trip
+
+
+def test_a_shift_run_by_people_lasts_its_full_length_even_when_no_order_is_open(net):
+    order = {"ref": "x", "at_min": 0, "pickup": {"lat": 13.05, "lng": 80.25}, "dropoff": {"lat": 13.06, "lng": 80.25}, "deadline_min": 60}
+    sim, _ = new_sim(net, make_scenario(orders=[order], dispatch="none", duration_min=5))
+    sim.orders[0].status = "failed"
+    assert asyncio.run(sim.run())["ticks"] == sim.total_ticks

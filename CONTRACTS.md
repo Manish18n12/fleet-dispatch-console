@@ -207,7 +207,7 @@ Order `status` moves: `created → assigned → picked_up → delivered`.
 | POST | `/api/incidents` | `{"driver_id", "text", "sim_ts"}` | `Incident` (201) + `affected_orders: [{order_id, old_eta, new_eta}]` (rules in §2.4) | 404, 422 (text 1–1000 chars) |
 | GET | `/api/incidents` | – | `[Incident]` | |
 | POST | `/api/copilot` | `{"question"}` (1–500 chars) | `CopilotAnswer` (§2.3) | 422 |
-| POST | `/api/admin/reset` | `{"scenario", "seed", "start", "speed", "drivers": [{id, name, lat, lng}]}` | `{"ok": true}` – clears orders, assignments, incidents, events and history; replaces drivers with the given list (all `free`, `controller = 'sim'`, `last_sim_ts` null, `last_seq` 0); sets `sim_clock` to `start`. **Every simulator run calls this first**, so old `sim_ts` values never block new points. Open dispatcher pages get a fresh `hello` + `snapshot`. | 422 |
+| POST | `/api/admin/reset` | `{"scenario", "seed", "start", "speed", "drivers": [{id, name, lat, lng}]}` | `{"ok": true}` – clears orders, assignments, incidents, events and history; replaces drivers with the given list (all `free`, `controller = 'sim'`, `last_sim_ts` null, `last_seq` 0); sets `sim_clock` to `start`. **Every simulator run calls this first**, so old `sim_ts` values never block new points. Order and incident numbers start at 1 again (same run, same IDs); `event_id` keeps counting up, so a page never sees an old event number twice. Open dispatcher pages get a fresh `hello` + `snapshot`. | 422 |
 
 The driver page and the simulator call the **same service functions** for accept/reject/pickup/deliver.
 The simulator uses REST; the driver tab uses its WebSocket queue (§4.3).
@@ -326,6 +326,16 @@ Server → simulator:
 **Ingest checks:** a point is dropped if it implies > 150 m/s since the driver's last point (measured
 with `sim_ts`). A point with `accuracy_m > 50` is stored with `low_accuracy = true` but does not move
 `last_loc`. A point older than `last_sim_ts` goes to history only.
+- A time gap under 1 s counts as 1 s, so two points with the same `sim_ts` don't divide by zero.
+- A point that is not valid (missing field, latitude over 90, `NaN`) is refused on its own; the good points in the
+  same batch are kept. Refused points change nothing, not even `last_seen`.
+- A batch whose `sim_ts` is far ahead of the simulated clock (more than 60 s + 5 real seconds' worth) is refused:
+  one wrong date would otherwise make every later point look old.
+- Points for unknown drivers are refused. Refusals are reported as
+  `{"type": "error", "code": "bad_message"|"bad_points"|"sim_ts_in_future"|"unknown_type"|"server_error", "message": "…"}`
+  and the socket stays open.
+- `clock` with `paused: true` sent again while already paused keeps `sim_clock.updated_at`, because "online" (§0) is
+  measured from the moment the pause began.
 
 ### 4.2 `/ws/dispatch?last_event_id=N`: server → dispatcher
 
@@ -352,8 +362,14 @@ Then live:
   "drivers": [ {"id": "D0001", "lat": …, "lng": …, "sim_ts": "…", "sent_at": …, "backlog": false,
                 "status": "free", "controller": "sim"} ] }
 { "type": "event", "event_id": 813, "event_type": "order.assigned", "sim_ts": "…", "payload": {…} }
-{ "type": "clock", "sim_now": "…", "speed": 10, "paused": false }
+{ "type": "clock", "sim_now": "…", "speed": 10, "paused": false }   // each time the simulator sends one
+{ "type": "ping" }                                                 // every 5 s, also when no simulator runs
 ```
+`ping` lets the page notice a dead connection: 15 s with no message at all means reconnect. If no `clock` came for
+5 real seconds the page stops moving its simulated clock.
+After `/api/admin/reset` every open page gets a new `hello` and `snapshot` on the same socket. A `snapshot` always
+replaces everything the page holds, including its `last_event_id`, even when the new number is lower.
+A page that reads too slowly (100 unsent messages) is closed with code `1013`; it reconnects and gets a new snapshot.
 The page measures latency as `Date.now() - sent_at` per driver and shows p50/p95.
 Points with `backlog: true` (offline points synced later, §4.3) are **left out** of the latency numbers.
 The page keeps the highest `event_id` it has applied (from events and from `snapshot.last_event_id`)
@@ -489,7 +505,8 @@ so an ETA matches when the simulated driver really arrives. Nobody hard-codes sp
 3. **Offer arrives twice:** in dispatch mode the offer comes in the assign reply and as a WS `offer`; the first one is used, the second ignored. Lockstep does not wait for the WS copy.
 4. **Takeover:** on `control` (to `human` or back to `sim`) the simulator forgets that driver's offer and job and treats it as idle at `loc`. The server state is the truth.
 5. **Early ticks:** before the first `gps_batch` no driver is online, so `/suggestions` can be empty; the order simply waits for the next tick.
-6. **No acks on `/ws/ingest`:** the server sends no reply to `gps_batch`, `route` or `clock`; the simulator expects none.
+6. **No acks on `/ws/ingest`:** the server sends no reply to a good `gps_batch`, `route` or `clock`; the simulator expects none and ignores `error` messages.
+7. **When a run ends:** at `duration_min`, or earlier when every scenario order is finished, but only if the simulator dispatches (`dispatch` = `rule` or `ai`). With `dispatch: none` people are working, so the shift runs its full length.
 
 ---
 
