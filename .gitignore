@@ -1,0 +1,20 @@
+# secrets
+.env
+.env.*
+!.env.example
+
+# private notes, not part of the submission
+learn/
+PLAN.md
+docs/brief.*
+
+# generated
+node_modules/
+dist/
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+playwright-report/
+test-results/
+.DS_Store

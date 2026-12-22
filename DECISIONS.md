@@ -1,0 +1,41 @@
+# Decisions
+
+Key technical choices, what else we considered, and what we gave up. Newest at the bottom of each section.
+
+## Stack
+
+| Part | Choice | Considered instead | Trade-off |
+|---|---|---|---|
+| Backend | Python 3.11, FastAPI, asyncpg | Django Channels, Node | Async WebSockets and fast Postgres access with little code; asyncpg is raw SQL (no ORM), which keeps the assignment transaction easy to read. |
+| Real-time | WebSockets | MQTT + Mosquitto | One protocol for browser and simulator, no broker to run. MQTT would suit real devices better. |
+| Database | Postgres 16 + PostGIS in Docker (`postgis/postgis` image), host port 5433 | Supabase free tier | Works offline and in one `docker compose up`. Port 5433 because a local Postgres may hold 5432. |
+| Roads | OSMnx road graph of Chennai saved as a file, NetworkX shortest path | OSRM container, pgRouting | Real roads, offline, same answer every run. Slower than OSRM for huge loads; fine for our size. |
+| Map | React + Vite + MapLibre GL, OpenFreeMap tiles | Leaflet | Vector map handles many moving markers smoothly, no API key. |
+| AI | Groq free tier, temperature 0, replies cached by input hash; Gemini fallback; labelled rule fallback with no key | Ollama, paid APIs | Free and fast. Small daily quota, so caching matters; caching also makes runs repeatable. |
+
+## Design decisions (approved 22 Dec 2026)
+
+### 1. "Online" is kept apart from driver `status`
+- **Chosen:** `status` is only about work (`free`, `offered`, `busy`). Online means `last_seen` in the last 10 real seconds (frozen while the clock is paused).
+- **Considered:** one `status` column that also has `offline`.
+- **Trade-off:** one more thing to compute when reading a driver. In return, a dropped GPS signal can never change the value the assignment lock checks, so a driver whose signal drops mid-offer is not left half-assigned. Assign and suggest still check both: only online **and** free drivers.
+
+### 2. One GPS update per driver per real second, even when sped up
+- **Chosen:** at 10× speed each update moves `sim_ts` forward 10 s. The browser tab of a taken-over driver does the same.
+- **Considered:** one update per *simulated* second (10 updates per real second per driver at 10×).
+- **Trade-off:** the trail has a point every 10 sim seconds at 10× instead of every 1, which is still smooth on a city map. In return the load is 10× lower, "GPS every second" holds in real time, and the scale test measures driver count rather than speed-up.
+
+### 3. Event IDs commit in order (advisory lock)
+- **Chosen:** every transaction that writes an event takes `pg_advisory_xact_lock(42)` first. Events are pushed only after commit. On reconnect the server buffers live events, replays the missed ones, sends a snapshot with its own `last_event_id`, then the buffered events after that ID.
+- **Considered:** a plain `bigserial` with no lock.
+- **Trade-off:** event writes run one at a time. Order events are few (not GPS), so this costs almost nothing. Without it, transaction A can take ID 5, B take ID 6, B commit first, and a dispatcher who saw 6 would never get 5.
+
+### 4. One order per driver, enforced by a unique index
+- **Chosen:** `UNIQUE (driver_id) WHERE status IN ('assigned','picked_up')` on `orders`, plus one pending offer per driver on `assignments`. This is the second lock behind the conditional `UPDATE`.
+- **Considered:** a `version` column on drivers (optimistic locking), and letting a driver carry several orders.
+- **Trade-off:** drivers cannot batch orders, which a real fleet would want. In return the database itself refuses a double assignment even if the code has a bug, and the version column is not needed.
+
+### 5. One road graph file, shared by simulator and backend
+- **Chosen:** `simulator/data/chennai_graph.graphml` is mounted read-only into the backend at `/roads`. Both use shortest path by edge `length`.
+- **Considered:** routing only in the simulator (backend asks it over HTTP), or an OSRM container.
+- **Trade-off:** the graph is loaded into memory twice and the small load/shortest-path code exists in two places. In return the backend can give a taken-over driver tab its route and compute ETAs without depending on the simulator being up, and both sides get the same route lengths.
