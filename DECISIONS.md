@@ -39,3 +39,15 @@ Key technical choices, what else we considered, and what we gave up. Newest at t
 - **Chosen:** `simulator/data/chennai_graph.graphml` is mounted read-only into the backend at `/roads`. Both use shortest path by edge `length`.
 - **Considered:** routing only in the simulator (backend asks it over HTTP), or an OSRM container.
 - **Trade-off:** the graph is loaded into memory twice and the small load/shortest-path code exists in two places. In return the backend can give a taken-over driver tab its route and compute ETAs without depending on the simulator being up, and both sides get the same route lengths.
+
+## Libraries and small choices (skeleton, 22 Dec)
+
+| Choice | Why | Considered instead |
+|---|---|---|
+| `uvicorn` | Standard server for FastAPI. | hypercorn |
+| `pydantic` | Validates every request body and WebSocket message (untrusted input). Comes with FastAPI. | hand-written checks |
+| `react-router-dom` | Two pages in one app: `/` dispatcher, `/driver/:id` driver. | two separate Vite apps (double setup) |
+| `pytest`, `pytest-asyncio`, `httpx` | Tests, including async DB checks and the 20-request race test. | unittest |
+| Own tiny migration runner (`backend/app/db/migrate.py`) | Runs each `.sql` file once, recorded in `schema_migrations`. 25 lines, plain SQL that matches CONTRACTS.md. | Alembic (more to learn, generates Python), Docker init scripts (only run on an empty volume) |
+| Vite server forwards `/api`, `/health`, `/ws` to the backend | The browser talks to one address, so no CORS setup and no backend URL baked into the build. | CORS on the backend |
+| Versions pinned to releases at least two weeks old | Fresh releases sometimes break; pins make a fresh clone build the same. | latest |
