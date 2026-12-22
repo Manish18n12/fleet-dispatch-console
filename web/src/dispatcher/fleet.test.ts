@@ -1,0 +1,132 @@
+import { describe, expect, it, vi } from "vitest";
+import type { DispatchMessage, Driver, DriverLocation } from "../contract";
+import { Fleet } from "./fleet";
+
+const driver = (id: string, more: Partial<Driver> = {}): Driver => ({
+  id, name: id, status: "free", controller: "sim", online: true, loc: { lat: 13, lng: 80.25 },
+  sim_ts: "2026-12-23T09:00:00+05:30", zone_id: "Z-SOUTH", current_order_id: null, ...more,
+});
+const snapshot = (last_event_id: number, drivers: Driver[]): DispatchMessage => ({
+  type: "snapshot", last_event_id, drivers, orders: [], incidents: [],
+});
+const locations = (...points: (Partial<DriverLocation> & { id: string })[]): DispatchMessage => ({
+  type: "locations",
+  server_sent_at: 0,
+  drivers: points.map((point) => ({
+    lat: 13.0005, lng: 80.25, sim_ts: "2026-12-23T09:00:10+05:30", sent_at: 1, backlog: false,
+    status: "free", controller: "sim", ...point,
+  })),
+});
+const event = (event_id: number): DispatchMessage => ({
+  type: "event", event_id, event_type: "order.created", sim_ts: null, payload: {},
+});
+const clock = (paused: boolean): DispatchMessage => ({
+  type: "clock", sim_now: "2026-12-23T09:00:00+05:30", speed: 10, paused,
+});
+const online = (fleet: Fleet, now: number) => fleet.counts(now).online;
+
+/** The server is alive but no simulator runs: only pings, every 5 s. */
+function pings(fleet: Fleet, from: number, to: number) {
+  for (let now = from; now <= to; now += 5000) fleet.apply({ type: "ping" }, now);
+}
+
+describe("event IDs", () => {
+  it("keeps the highest ID, also when an event comes twice", () => {
+    const fleet = new Fleet();
+    expect(fleet.lastEventId).toBeNull();
+    fleet.apply(snapshot(10, []), 0);
+    fleet.apply(event(12), 0);
+    fleet.apply(event(11), 0);
+    expect(fleet.lastEventId).toBe(12);
+  });
+
+  it("takes a lower ID from a snapshot and drops drivers that are not in it", () => {
+    const fleet = new Fleet();
+    fleet.apply(snapshot(812, [driver("D0001"), driver("D0002")]), 0);
+    fleet.apply(snapshot(3, [driver("D0002")]), 100);
+    expect(fleet.lastEventId).toBe(3);
+    expect(fleet.features(100).features.map((f) => f.properties.id)).toEqual(["D0002"]);
+  });
+});
+
+describe("driver positions", () => {
+  it("moves only the drivers in the message and takes their new status", () => {
+    const fleet = new Fleet();
+    fleet.apply(snapshot(1, [driver("D0001"), driver("D0002")]), 0);
+    fleet.apply(locations({ id: "D0001", status: "busy" }), 1000);
+    const [moved, still] = fleet.features(5000).features;
+    expect(moved.geometry.coordinates).toEqual([80.25, 13.0005]);
+    expect(moved.properties.status).toBe("busy");
+    expect(still.geometry.coordinates).toEqual([80.25, 13]);
+    expect(fleet.anyMoving(1500)).toBe(true);
+    expect(fleet.anyMoving(5000)).toBe(false);
+  });
+
+  it("does not draw a driver without a position, but counts it", () => {
+    const fleet = new Fleet();
+    fleet.apply(snapshot(1, [driver("D0001", { loc: null, online: false, sim_ts: null })]), 0);
+    expect(fleet.features(0).features).toEqual([]);
+    expect(fleet.counts(0)).toMatchObject({ total: 1, offline: 1 });
+  });
+
+  it("ignores a driver it was never told about", () => {
+    const fleet = new Fleet();
+    fleet.apply(locations({ id: "D9999" }), 0);
+    expect(fleet.counts(0).total).toBe(0);
+  });
+});
+
+describe("online and offline", () => {
+  it("counts online drivers by status and offline ones apart", () => {
+    const fleet = new Fleet();
+    fleet.apply(
+      snapshot(1, [
+        driver("D0001"), driver("D0002", { status: "busy" }), driver("D0003", { status: "offered" }),
+        driver("D0004", { status: "busy", online: false }),
+      ]),
+      0,
+    );
+    expect(fleet.counts(0)).toEqual({ total: 4, online: 3, offline: 1, free: 1, offered: 1, busy: 1 });
+  });
+
+  it("goes offline after 10 s without GPS and comes back with the next point", () => {
+    const fleet = new Fleet();
+    fleet.apply(snapshot(1, [driver("D0001")]), 0);
+    pings(fleet, 5000, 10_000);
+    expect(online(fleet, 10_000)).toBe(1);
+    expect(online(fleet, 10_001)).toBe(0);
+    fleet.apply(locations({ id: "D0001" }), 11_000);
+    expect(online(fleet, 11_000)).toBe(1);
+  });
+
+  it("stays online while the clock is paused, and paused time does not count afterwards", () => {
+    const fleet = new Fleet();
+    fleet.apply(snapshot(1, [driver("D0001")]), 0);
+    fleet.apply(clock(true), 4000);
+    fleet.apply(clock(true), 30_000);
+    expect(online(fleet, 60_000)).toBe(1);
+    fleet.apply(clock(false), 60_000);
+    pings(fleet, 60_000, 70_000);
+    expect(online(fleet, 66_000)).toBe(1);
+    expect(online(fleet, 66_001)).toBe(0);
+  });
+
+  it("does not blame drivers when the connection is what went silent", () => {
+    const fleet = new Fleet();
+    fleet.apply(snapshot(1, [driver("D0001")]), 0);
+    fleet.apply(locations({ id: "D0001" }), 1000);
+    expect(online(fleet, 60_000)).toBe(1);
+  });
+});
+
+describe("latency samples", () => {
+  it("measures each new point once and leaves out backlog", () => {
+    const onLatency = vi.fn();
+    const fleet = new Fleet(onLatency);
+    fleet.apply(snapshot(1, [driver("D0001"), driver("D0002")]), 0);
+    fleet.apply(locations({ id: "D0001", sent_at: 900 }, { id: "D0002", sent_at: 500, backlog: true }), 1000);
+    fleet.apply(locations({ id: "D0001", sent_at: 900, status: "busy" }), 1250);
+    expect(onLatency.mock.calls).toEqual([[100, 1000]]);
+    expect(fleet.counts(1250).busy).toBe(1);
+  });
+});
