@@ -4,6 +4,7 @@
  *   node src/driver/testing/fakeServer.ts
  *   BACKEND_URL=http://localhost:8182 npx vite --port 5182
  */
+import { randomUUID } from "node:crypto";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { WebSocketServer, type WebSocket } from "ws";
@@ -53,16 +54,22 @@ export class FakeServer {
   readonly controls: { driver_id: string; type: "takeover" | "release" }[] = [];
   /** `lost`: messages are applied but the acks never arrive. `deaf`: messages are not even read. */
   acks: "normal" | "lost" | "deaf" = "normal";
+  /** True: a release is lost on the way, as when the connection dies at that moment. */
+  loseReleases = false;
   readonly drivers = new Map<string, FakeDriver>();
   readonly orders = new Map<string, Order>();
   private readonly offerMs: number;
   private readonly speed: number;
-  private startedAt = Date.now();
+  private runId = "";
+  private paused = false;
+  /** The simulated clock said `simMs` at real time `realMs`. */
+  private clock = { simMs: START_SIM, realMs: Date.now() };
   private orderCount = 0;
   private http: Server | null = null;
   private sockets: WebSocketServer | null = null;
   private readonly tabs = new Map<WebSocket, string>();
-  private readonly active = new Map<string, WebSocket>();
+  /** The tab in charge of each driver. It stays in charge while its connection is lost. */
+  private readonly active = new Map<string, { tabId: string; socket: WebSocket }>();
   private readonly offerTimers = new Map<string, NodeJS.Timeout>();
 
   constructor({ offerMs = 30_000, speed = 10 }: Options = {}) {
@@ -71,9 +78,13 @@ export class FakeServer {
     this.reset();
   }
 
-  /** Like POST /api/admin/reset. Open tabs are not told, because the contract does not say how. */
+  /** Like POST /api/admin/reset: a new run, everything from the start. Open tabs get a new hello. */
   reset(): void {
-    this.startedAt = Date.now();
+    this.runId = randomUUID();
+    this.paused = false;
+    this.clock = { simMs: START_SIM, realMs: Date.now() };
+    this.orderCount = 0;
+    this.active.clear();
     this.orders.clear();
     this.offerTimers.forEach(clearTimeout);
     this.offerTimers.clear();
@@ -82,6 +93,18 @@ export class FakeServer {
       const id = `D000${i + 1}`;
       this.drivers.set(id, { id, name, status: "free", controller: "sim", loc, sim_ts: null, last_seq: 0 });
     }
+    this.tabs.forEach((driverId, socket) => this.sendHello(socket, driverId));
+  }
+
+  /** Like a backend restart: the database is the same, but it no longer knows which tab is in charge. */
+  forgetTabs(): void {
+    this.active.clear();
+  }
+
+  setPaused(paused: boolean): void {
+    this.clock = { simMs: Date.parse(this.simNow()), realMs: Date.now() };
+    this.paused = paused;
+    for (const socket of this.tabs.keys()) this.send(socket, { type: "clock", ...this.clockState() });
   }
 
   /** State survives stop and start, like a backend whose database stays up. Returns the port. */
@@ -106,7 +129,12 @@ export class FakeServer {
   }
 
   simNow(): string {
-    return new Date(START_SIM + (Date.now() - this.startedAt) * this.speed).toISOString();
+    const sinceUpdate = this.paused ? 0 : (Date.now() - this.clock.realMs) * this.speed;
+    return new Date(this.clock.simMs + sinceUpdate).toISOString();
+  }
+
+  private clockState() {
+    return { sim_now: this.simNow(), speed: this.speed, paused: this.paused };
   }
 
   /** Assigns a new order to a free driver. */
@@ -206,31 +234,40 @@ export class FakeServer {
     this.tabs.set(socket, driverId);
     socket.on("close", () => this.tabs.delete(socket));
     socket.on("message", (data) => this.onMessage(socket, driverId, JSON.parse(String(data))));
+    this.sendHello(socket, driverId);
+  }
+
+  private sendHello(socket: WebSocket, driverId: string): void {
+    const driver = this.driver(driverId);
     this.send(socket, {
       type: "hello", driver: this.toDriver(driver), current_order: this.currentOrder(driverId),
-      pending_offer: this.pendingOffer(driverId), last_seq: driver.last_seq, sim_now: this.simNow(), speed: this.speed,
+      pending_offer: this.pendingOffer(driverId), last_seq: driver.last_seq, run_id: this.runId,
+      active_tab: this.active.get(driverId)?.tabId ?? null, ...this.clockState(),
     });
   }
 
   private onMessage(socket: WebSocket, driverId: string, message: TabMessage): void {
-    if (message.type === "takeover") this.takeOver(socket, driverId);
+    if (message.type === "takeover") this.takeOver(socket, driverId, message.tab_id);
     else if (message.type === "release") {
+      if (this.loseReleases) return;
       this.controls.push({ driver_id: driverId, type: "release" });
       this.driver(driverId).controller = "sim";
       this.active.delete(driverId);
+      this.send(socket, { type: "control", controller: "sim" });
     } else if (message.type === "queued") this.onQueued(socket, driverId, message);
     else this.send(socket, { type: "error", code: "unknown_type" });
   }
 
-  private takeOver(socket: WebSocket, driverId: string): void {
+  private takeOver(socket: WebSocket, driverId: string, tabId: string): void {
     this.controls.push({ driver_id: driverId, type: "takeover" });
-    const old = this.active.get(driverId);
+    const old = this.active.get(driverId)?.socket;
     if (old && old !== socket && old.readyState === old.OPEN) {
       this.send(old, { type: "replaced", message: "This driver was taken over in another tab." });
       old.close(4001);
     }
-    this.active.set(driverId, socket);
+    this.active.set(driverId, { tabId, socket });
     this.driver(driverId).controller = "human";
+    this.send(socket, { type: "control", controller: "human" });
   }
 
   private onQueued(socket: WebSocket, driverId: string, message: QueuedMessage): void {
@@ -249,6 +286,9 @@ export class FakeServer {
   }
 
   private apply(driver: FakeDriver, item: QueuedItem, sim_ts: string): Refusal {
+    if (driver.controller === "sim") {
+      return { code: "not_taken_over", message: `Driver ${driver.id} is not taken over.` };
+    }
     if (item.kind === "gps") {
       driver.loc = { lat: item.lat, lng: item.lng };
       driver.sim_ts = sim_ts;

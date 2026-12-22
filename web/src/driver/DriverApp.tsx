@@ -93,6 +93,7 @@ function Driving({ session, state }: ViewProps) {
           The server has no position for this driver yet, so no GPS is sent.
         </p>
       )}
+      {state.paused && <p className="paused">The simulation is paused, so your vehicle stands still.</p>}
       {work.phase === "idle" && (
         <Message title="Waiting for an order">
           {state.has_position && "You are sending GPS from this tab. "}New orders appear here.

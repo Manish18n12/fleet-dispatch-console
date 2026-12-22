@@ -17,24 +17,27 @@ const applied = (kind?: string) =>
 const allSeqs = () => server.handled.map((h) => h.message.seq);
 const isIncreasing = (seqs: number[]) => seqs.every((seq, i) => i === 0 || seq > seqs[i - 1]);
 
-function open(driverId = "D0001"): DriverSession {
-  const options = { httpBase: `http://127.0.0.1:${port}`, wsBase: `ws://127.0.0.1:${port}`, tickMs: TICK_MS, firstRetryMs: 30 };
+const texts = (session: DriverSession) => session.getState().notices.map((notice) => notice.text);
+const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+function open(driverId = "D0001", firstRetryMs = 30): DriverSession {
+  const options = { httpBase: `http://127.0.0.1:${port}`, wsBase: `ws://127.0.0.1:${port}`, tickMs: TICK_MS, firstRetryMs };
   const session = new DriverSession(driverId, options);
   sessions.push(session);
   void session.start();
   return session;
 }
 
-async function openAndTakeOver(): Promise<DriverSession> {
-  const session = open();
+async function openAndTakeOver(firstRetryMs?: number): Promise<DriverSession> {
+  const session = open("D0001", firstRetryMs);
   await until(() => expect(session.getState().connection).toBe("online"));
   session.takeOver();
   await until(() => expect(applied("gps").length).toBeGreaterThan(1));
   return session;
 }
 
-async function takeOverWithOffer(): Promise<DriverSession> {
-  const session = await openAndTakeOver();
+async function takeOverWithOffer(firstRetryMs?: number): Promise<DriverSession> {
+  const session = await openAndTakeOver(firstRetryMs);
   server.offer("D0001");
   await until(() => expect(phase(session)).toBe("offered"));
   return session;
@@ -144,18 +147,99 @@ describe("DriverSession", () => {
     expect(server.handled.every((h) => h.result === "applied")).toBe(true);
   });
 
-  it("works on after a server reset, with seqs above the old ones", async () => {
+  it("stops driving when a reset hello comes on the open connection, and works again after take over", async () => {
     const session = await openAndTakeOver();
-    const highest = Math.max(...allSeqs());
     server.reset();
-    server.dropConnections();
-    await until(() => expect(session.getState()).toMatchObject({ connection: "online", control: "none" }));
-    expect(session.getState().notices.at(-1)?.text).toMatch(/back to the simulator/);
+    await until(() => expect(session.getState()).toMatchObject({ connection: "online", control: "none", waiting: 0 }));
+    expect(texts(session)).toEqual([expect.stringMatching(/simulation was started again/)]);
+    const count = server.handled.length;
+    await pause(TICK_MS * 4);
+    expect(server.handled).toHaveLength(count);
+    const highest = Math.max(...allSeqs());
     server.handled.length = 0;
     session.takeOver();
     await until(() => expect(applied("gps").length).toBeGreaterThan(1));
-    expect(allSeqs()[0]).toBeGreaterThanOrEqual(highest);
-    expect(server.handled.every((h) => h.result === "applied")).toBe(true);
+    expect(allSeqs()[0]).toBe(highest + 1);
+  });
+
+  it("never sends a step of the old run to the same order number of the new run", async () => {
+    const session = await takeOverWithOffer();
+    await session.accept();
+    await session.pickedUp();
+    await until(() => expect(server.orders.get("O00001")?.status).toBe("picked_up"));
+    await server.stop();
+    await until(() => expect(session.getState().connection).toBe("offline"));
+    await session.delivered();
+    server.reset();
+    server.handled.length = 0;
+    await server.start(port);
+    await until(() => expect(session.getState()).toMatchObject({ connection: "online", control: "none", waiting: 0 }));
+    session.takeOver();
+    await until(() => expect(applied("gps").length).toBeGreaterThan(0));
+    server.offer("D0001");
+    await until(() => expect(phase(session)).toBe("offered"));
+    await session.accept();
+    await session.pickedUp();
+    await until(() => expect(server.orders.get("O00001")?.status).toBe("picked_up"));
+    await pause(TICK_MS * 3);
+    expect(server.handled.map((h) => h.message.item.kind)).not.toContain("delivered");
+    expect(server.orders.get("O00001")?.status).toBe("picked_up");
+  });
+
+  it("does not take the driver back after another tab took over while it was offline", async () => {
+    const offline = await takeOverWithOffer(60_000); // stays offline until the "online" event
+    await offline.accept();
+    await until(() => expect(offline.getState().waiting_steps).toBe(0));
+    window.dispatchEvent(new Event("offline"));
+    const other = open();
+    await until(() => expect(other.getState().connection).toBe("online"));
+    other.takeOver();
+    await until(() => expect(server.controls).toHaveLength(2));
+    await offline.pickedUp();
+    await offline.sendVoiceNote("Flat tyre");
+    // The other tab's numbers pass ours, so last_seq is higher than our unsent steps.
+    const count = server.handled.length;
+    await until(() => expect(server.handled.length).toBeGreaterThan(count + 3));
+    window.dispatchEvent(new Event("online"));
+    await until(() => expect(offline.getState()).toMatchObject({ connection: "replaced", control: "none", waiting: 0 }));
+    expect(texts(offline)).toEqual([
+      "This driver was taken over in another tab.",
+      'Not confirmed by the server: Picked up O00001, note "Flat tyre".',
+    ]);
+    expect(server.controls).toHaveLength(2);
+    expect(applied("picked_up")).toEqual([]);
+    expect(other.getState()).toMatchObject({ connection: "online", control: "held" });
+  });
+
+  it("takes the driver back after a server restart that forgot the tabs", async () => {
+    const session = await openAndTakeOver();
+    server.forgetTabs();
+    server.dropConnections();
+    await until(() => expect(server.controls).toHaveLength(2));
+    expect(session.getState()).toMatchObject({ connection: "online", control: "held" });
+  });
+
+  it("stands still while the clock is paused, and moves again after it", async () => {
+    const session = await takeOverWithOffer();
+    await session.accept();
+    await until(() => expect(session.getState().leg?.progress).toBeGreaterThan(0));
+    server.setPaused(true);
+    await until(() => expect(session.getState().paused).toBe(true));
+    await until(() => expect(session.getState().waiting).toBe(0));
+    const from = server.handled.length;
+    await until(() => expect(server.handled.length).toBeGreaterThan(from + 4));
+    const points = server.handled.slice(from + 1).map(({ message }) => ({ at: message.sim_ts, item: message.item }));
+    expect(points.every((point) => JSON.stringify(point) === JSON.stringify(points[0]))).toBe(true);
+    const { progress } = session.getState().leg!;
+    server.setPaused(false);
+    await until(() => expect(session.getState().leg!.progress).toBeGreaterThan(progress));
+  });
+
+  it("reads paused from hello too", async () => {
+    server.setPaused(true);
+    const session = await openAndTakeOver();
+    expect(session.getState().paused).toBe(true);
+    expect(new Set(applied("gps").map((m) => m.sim_ts)).size).toBe(1);
   });
 
   it("shows the server's reason when an offline accept arrives after the offer expired", async () => {
@@ -170,8 +254,7 @@ describe("DriverSession", () => {
     await until(() => expect(server.orders.get("O00001")?.status).toBe("created"));
     await server.start(port);
     await until(() => expect(phase(session)).toBe("idle"));
-    const texts = session.getState().notices.map((notice) => notice.text);
-    expect(texts).toContain("Accept was refused. The offer for O00001 has expired.");
+    expect(texts(session)).toContain("Accept was refused. The offer for O00001 has expired.");
     expect(session.getState().waiting_steps).toBe(0);
   });
 
@@ -206,9 +289,23 @@ describe("DriverSession", () => {
     session.release();
     await until(() => expect(server.controls.at(-1)?.type).toBe("release"));
     const count = server.handled.length;
-    expect(session.getState()).toMatchObject({ control: "none", waiting: 0 });
+    await until(() => expect(session.getState()).toMatchObject({ control: "none", waiting: 0 }));
     await new Promise((resolve) => setTimeout(resolve, TICK_MS * 4));
     expect(server.handled).toHaveLength(count);
+  });
+
+  it("stays in releasing until the server confirms, and asks again after a reconnect", async () => {
+    const session = await openAndTakeOver();
+    server.loseReleases = true;
+    session.release();
+    await pause(TICK_MS * 4);
+    expect(session.getState()).toMatchObject({ control: "releasing", waiting: 0 });
+    expect(server.drivers.get("D0001")?.controller).toBe("human");
+    server.loseReleases = false;
+    server.dropConnections();
+    await until(() => expect(session.getState().control).toBe("none"));
+    expect(server.drivers.get("D0001")?.controller).toBe("sim");
+    expect(texts(session)).toEqual(["Released. The simulator is driving again."]);
   });
 
   it("goes on from the queued position after a page reload while offline", async () => {

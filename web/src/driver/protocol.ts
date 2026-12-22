@@ -1,5 +1,5 @@
 /** Messages on /ws/driver/{driver_id}. CONTRACTS.md §4.3 is the source; change it first. */
-import type { Driver, LatLng, Order } from "../contract";
+import type { ClockState, Controller, Driver, LatLng, Order } from "../contract";
 
 export interface Offer {
   order_id: string;
@@ -28,16 +28,18 @@ export interface QueuedMessage {
   item: QueuedItem;
 }
 
-export type TabMessage = { type: "takeover" } | { type: "release" } | QueuedMessage;
+export type TabMessage = { type: "takeover"; tab_id: string } | { type: "release" } | QueuedMessage;
 
-export interface HelloMessage {
+export interface HelloMessage extends ClockState {
   type: "hello";
   driver: Driver;
   current_order: Order | null;
   pending_offer: Offer | null;
   last_seq: number;
-  sim_now: string;
-  speed: number;
+  /** Changes on every simulator reset. Orders and simulated time start again then. */
+  run_id: string;
+  /** The tab in charge, or null when the server knows none. */
+  active_tab: string | null;
 }
 
 export interface AckMessage {
@@ -53,6 +55,8 @@ export type ServerMessage =
   | ({ type: "offer" } & Offer)
   | { type: "offer_closed"; order_id: string; result: "expired" | "cancelled" }
   | { type: "order"; order: Order }
+  | { type: "control"; controller: Controller }
+  | ({ type: "clock" } & ClockState)
   | { type: "replaced"; message: string }
   | { type: "error"; code: string; message?: string };
 

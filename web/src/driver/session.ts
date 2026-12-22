@@ -2,7 +2,7 @@
  * One driver page's connection to the server: takes over the driver, sends GPS and order steps from the
  * outbox, and reconnects by itself. It has no React in it; `useDriverSession` connects it to the page.
  */
-import type { Driver } from "../contract";
+import type { ClockState, Controller, Driver } from "../contract";
 import { fetchDriver, fetchRoute } from "./api";
 import { Outbox, type QueuedRecord } from "./outbox";
 import {
@@ -14,6 +14,7 @@ import {
   type ServerMessage,
   type TabMessage,
 } from "./protocol";
+import { newTabId } from "./tabId";
 import { startTicker } from "./ticker";
 import { Vehicle, type LegView } from "./vehicle";
 import { applyItem, applyOrder, IDLE, orderIdOf, workFromHello, workFromOffer, type Work } from "./work";
@@ -28,9 +29,11 @@ const MAX_NOTICES = 3;
 /** Good news closes by itself, so it never pushes an offer down the screen. Errors stay until closed. */
 const INFO_NOTICE_MS = 6000;
 const REPLACED_TEXT = "This driver was taken over in another tab.";
+const RESET_TEXT = "The simulation was started again, so this driver is free. Take over again to continue.";
+const BACK_TO_SIM_TEXT = "The server gave this driver back to the simulator. Take over again to continue.";
 
 export type Connection = "loading" | "online" | "offline" | "replaced" | "unknown_driver" | "no_storage";
-/** none → requested (button pressed) → held (this tab is the GPS source) → releasing (sending the rest) → none */
+/** none → requested (button pressed) → held (this tab is the GPS source) → releasing (until the server confirms) → none */
 export type Control = "none" | "requested" | "held" | "releasing";
 
 export interface Notice {
@@ -47,6 +50,8 @@ export interface SessionState {
   leg: LegView | null;
   pickup_distance_m: number | null;
   has_position: boolean;
+  /** The simulated clock stands still, so the vehicle does too. */
+  paused: boolean;
   /** Updates on this device that the server has not confirmed yet. */
   waiting: number;
   /** How many of those are not GPS points. */
@@ -69,6 +74,7 @@ const INITIAL_STATE: SessionState = {
   leg: null,
   pickup_distance_m: null,
   has_position: false,
+  paused: false,
   waiting: 0,
   waiting_steps: 0,
   notices: [],
@@ -83,6 +89,16 @@ const ITEM_NAMES: Record<QueuedItem["kind"], string> = {
   voice_note: "Voice note",
 };
 
+/** The steps and notes in a list of items, in words. GPS points are left out: the driver did not make them. */
+function describeSteps(records: readonly QueuedRecord[]): string {
+  return records
+    .flatMap(({ item }) => {
+      if (item.kind === "gps") return [];
+      return item.kind === "voice_note" ? `note "${item.text}"` : `${ITEM_NAMES[item.kind]} ${item.order_id}`;
+    })
+    .join(", ");
+}
+
 function defaultWsBase(): string {
   return `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}`;
 }
@@ -95,6 +111,7 @@ export class DriverSession {
   private readonly tickMs: number;
   private readonly firstRetryMs: number;
   private readonly vehicle: Vehicle;
+  private readonly tabId = newTabId();
 
   private outbox: Outbox | null = null;
   private socket: WebSocket | null = null;
@@ -118,7 +135,7 @@ export class DriverSession {
   /** Queue writes and server messages run one after another, so they can never overtake each other. */
   private chain: Promise<unknown> = Promise.resolve();
 
-  private clock = { simMs: 0, realMs: 0, speed: 1 };
+  private clock = { simMs: 0, realMs: 0, speed: 1, paused: false };
   private lastSimMs = 0;
 
   constructor(
@@ -149,7 +166,7 @@ export class DriverSession {
   async start(): Promise<void> {
     let outbox: Outbox;
     try {
-      outbox = await Outbox.open(this.driverId);
+      outbox = await Outbox.open(this.driverId, this.tabId);
     } catch {
       this.setConnection("no_storage");
       return;
@@ -192,7 +209,8 @@ export class DriverSession {
   release(): void {
     if (this.control !== "held" || this.connection !== "online") return;
     this.control = "releasing";
-    void this.serial(async () => this.finishRelease());
+    this.publish();
+    void this.serial(async () => this.sendRelease());
   }
 
   async accept(): Promise<void> {
@@ -259,7 +277,7 @@ export class DriverSession {
     };
     socket.onclose = (event) => {
       if (socket !== this.socket) return;
-      if (event.code === REPLACED_CLOSE_CODE) this.onReplaced(REPLACED_TEXT);
+      if (event.code === REPLACED_CLOSE_CODE) void this.serial(() => this.onReplaced(REPLACED_TEXT));
       else this.onLost();
     };
   }
@@ -305,17 +323,28 @@ export class DriverSession {
     if (this.connection === "offline") this.reconnectNow();
   };
 
-  private onReplaced(message: string): void {
+  /** Another tab is in charge: stop, stay disconnected, and send nothing more. */
+  private async onReplaced(message: string): Promise<void> {
+    if (this.connection === "replaced") return; // the message and the close code both say it
     this.dropSocket();
     clearTimeout(this.retryTimer);
-    this.control = "none";
     this.connection = "replaced";
-    this.notify("error", message);
+    await this.stopDriving(message);
+  }
+
+  /** Ends control without a release from us. What was still queued is given up, and the driver is told. */
+  private async stopDriving(reason: string): Promise<void> {
+    this.control = "none";
+    this.backlogEnd = null;
+    this.notify("error", reason);
+    const unsent = describeSteps(await this.outbox!.abandon());
+    if (unsent) this.notify("error", `Not confirmed by the server: ${unsent}.`);
   }
 
   private closeIfSilent(): void {
     if (!this.socket) return;
-    const waitingForServer = this.connection !== "online" || this.items.some((r) => r.seq <= this.sentUpTo);
+    const inFlight = this.items.some((record) => record.seq <= this.sentUpTo);
+    const waitingForServer = this.connection !== "online" || this.control === "releasing" || inFlight;
     if (waitingForServer && Date.now() - this.lastHeardAt > SILENCE_LIMIT_MS) this.onLost();
   }
 
@@ -345,7 +374,13 @@ export class DriverSession {
         this.serverWork = applyOrder(this.serverWork, message.order);
         break;
       case "replaced":
-        this.onReplaced(message.message);
+        await this.onReplaced(message.message);
+        break;
+      case "control":
+        await this.onControl(message.controller);
+        break;
+      case "clock":
+        this.setClock(message);
         break;
       case "error":
         this.notify("error", message.message ?? `The server reported a problem: ${message.code}`);
@@ -354,37 +389,64 @@ export class DriverSession {
     this.publish();
   }
 
-  /** The server's view replaces ours. Steps still in the queue are then shown on top of it. */
+  /**
+   * The server's view replaces ours. Steps still in the queue are then shown on top of it.
+   * Comes on every connection, and also on an open one after a reset.
+   */
   private async onHello(hello: HelloMessage): Promise<void> {
     const socket = this.socket;
-    await this.outbox!.syncWithServer(hello.last_seq);
-    if (socket !== this.socket) return; // the connection died while we were reading the queue
+    const outbox = this.outbox!;
+    const sameRun = outbox.runId === hello.run_id;
+    await outbox.startRun(hello.run_id);
+    if (socket !== this.socket) return; // the connection died while we were using the queue
     this.driver = hello.driver;
     this.serverWork = workFromHello(hello);
-    this.clock = { simMs: Date.parse(hello.sim_now), realMs: Date.now(), speed: hello.speed };
+    this.setClock(hello);
     this.sentUpTo = 0;
     this.retryCount = 0;
+    // Before the queue is synced: last_seq counts the other tab's items, so it says nothing about ours.
+    if (this.driving && hello.active_tab !== null && hello.active_tab !== this.tabId) {
+      await this.onReplaced(REPLACED_TEXT);
+      return;
+    }
     this.connection = "online";
+    if (this.driving && !sameRun) await this.stopDriving(RESET_TEXT);
+    else if (this.driving) await this.onControl(hello.driver.controller);
+    if (this.control === "requested") await outbox.adoptFrom(hello.active_tab);
+    await outbox.syncWithServer(hello.last_seq);
+    if (socket !== this.socket) return;
     this.resumeControl(hello);
     this.pump();
   }
 
   private resumeControl(hello: HelloMessage): void {
     if (this.control === "none") return;
-    if (this.control !== "requested" && hello.driver.controller === "sim") {
-      this.control = "none";
-      this.notify("error", "The server gave this driver back to the simulator. Take over again to continue.");
-      return;
-    }
     if (this.control === "requested") {
       this.placeVehicle(hello);
       this.control = "held";
     }
     // Sent again after a reconnect too, so a restarted server knows which tab is the active one.
-    this.send({ type: "takeover" });
+    this.send({ type: "takeover", tab_id: this.tabId });
     const last = this.items.at(-1);
     this.backlogEnd = last ? { seq: last.seq, count: this.items.length } : null;
-    this.finishRelease();
+    this.sendRelease();
+  }
+
+  /** The server says who drives now, in `control` or in a hello. */
+  private async onControl(controller: Controller): Promise<void> {
+    if (this.driver) this.driver = { ...this.driver, controller };
+    if (controller === "human" || !this.driving) return;
+    if (this.control === "releasing" && this.items.length === 0) {
+      this.control = "none";
+      this.backlogEnd = null;
+      this.notify("info", "Released. The simulator is driving again.");
+      return;
+    }
+    await this.stopDriving(BACK_TO_SIM_TEXT);
+  }
+
+  private setClock({ sim_now, speed, paused }: ClockState): void {
+    this.clock = { simMs: Date.parse(sim_now), realMs: Date.now(), speed, paused };
   }
 
   private placeVehicle(hello: HelloMessage): void {
@@ -410,7 +472,7 @@ export class DriverSession {
       this.backlogEnd = null;
       this.notify("info", `Back online. ${count} waiting ${count === 1 ? "update was" : "updates were"} sent.`);
     }
-    this.finishRelease();
+    this.sendRelease();
   }
 
   private onRejected({ item }: QueuedRecord, ack: AckMessage): void {
@@ -434,6 +496,11 @@ export class DriverSession {
 
   // --- sending ---------------------------------------------------------------------------------
 
+  /** True while this tab is the one in charge, also when offline. */
+  private get driving(): boolean {
+    return this.control === "held" || this.control === "releasing";
+  }
+
   private get items(): readonly QueuedRecord[] {
     return this.outbox?.items ?? [];
   }
@@ -453,20 +520,26 @@ export class DriverSession {
     }
   }
 
-  private enqueue(item: QueuedItem): Promise<boolean> {
+  private async enqueue(item: QueuedItem): Promise<boolean> {
     const sim_ts = new Date(this.nextSimMs()).toISOString();
     const created_offline = this.connection !== "online";
     const trip = this.vehicle.trip;
-    return this.serial(async () => {
+    const runId = this.outbox!.runId;
+    let stored = false;
+    await this.serial(async () => {
+      // A message handled just before this one may have ended our control or the run.
+      if (!this.driving || this.outbox!.runId !== runId) return;
       await this.outbox!.add({ item, sim_ts, created_offline }, trip);
+      stored = true;
       this.pump();
       this.publish();
     });
+    return stored;
   }
 
   /** Writes every item this connection has not carried yet, lowest seq first. */
   private pump(): void {
-    if (this.connection !== "online" || (this.control !== "held" && this.control !== "releasing")) return;
+    if (this.connection !== "online" || !this.driving) return;
     // Nothing was in flight, so the wait for an answer starts now.
     if (!this.items.some((record) => record.seq <= this.sentUpTo)) this.lastHeardAt = Date.now();
     for (const record of this.items) {
@@ -485,13 +558,14 @@ export class DriverSession {
     return true;
   }
 
-  private finishRelease(): void {
+  /**
+   * Asks for the release once the queue is empty. We stay in "releasing" until the server says "sim",
+   * and a reconnect comes back here, so a lost message is sent again.
+   */
+  private sendRelease(): void {
     if (this.control !== "releasing" || this.connection !== "online" || this.items.length > 0) return;
-    if (this.send({ type: "release" })) {
-      this.control = "none";
-      this.backlogEnd = null;
-      this.notify("info", "Released. The simulator is driving again.");
-    }
+    this.lastHeardAt = Date.now();
+    this.send({ type: "release" });
   }
 
   /** Runs `job` after everything queued before it. Returns false if it failed. */
@@ -520,8 +594,9 @@ export class DriverSession {
 
   /** The simulated time now. Never goes back, so our own points always stay in time order. */
   private nextSimMs(): number {
-    const { simMs, realMs, speed } = this.clock;
-    this.lastSimMs = Math.max(this.lastSimMs, simMs + (Date.now() - realMs) * speed);
+    const { simMs, realMs, speed, paused } = this.clock;
+    const sinceUpdate = paused ? 0 : (Date.now() - realMs) * speed;
+    this.lastSimMs = Math.max(this.lastSimMs, simMs + sinceUpdate);
     return this.lastSimMs;
   }
 
@@ -551,6 +626,7 @@ export class DriverSession {
       leg: this.control === "held" ? this.vehicle.leg : null,
       pickup_distance_m: this.vehicle.pickupDistanceM,
       has_position: this.vehicle.position !== null,
+      paused: this.clock.paused,
       waiting: this.items.length,
       waiting_steps: this.items.filter((record) => record.item.kind !== "gps").length,
       notices: this.notices,

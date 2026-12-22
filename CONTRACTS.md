@@ -408,7 +408,8 @@ none, for example after a restart). If it is another tab, this one behaves as if
 the driver back, does not send its queue, and tells the driver which order steps and notes were not sent.
 
 **Reset.** A reset sets `controller` to `sim` for everyone. Open tabs get a new `hello` with the new `run_id` on the same
-socket and stop driving. While the controller is `sim`, a queued item is acked `rejected` with `not_taken_over`.
+socket and stop driving. A queued item is acked `rejected` with `not_taken_over` while the controller
+is `sim`, or when it comes from a tab that is not the one in charge. A tab that only disconnects stays `active_tab`.
 
 Tab → server, **queued on the device** (IndexedDB) and sent in `seq` order:
 ```jsonc

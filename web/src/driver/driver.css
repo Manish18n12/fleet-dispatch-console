@@ -137,6 +137,7 @@ body:has(.driver) {
   color: var(--stop);
   font-weight: 600;
 }
+.driver > .paused,
 .driver > .problem {
   margin: 12px 16px 0;
 }
