@@ -189,7 +189,7 @@ Order `status` moves: `created → assigned → picked_up → delivered`.
 |---|---|---|---|---|
 | GET | `/health` (no prefix) | – | `{"ok": true, "db": true, "sim_now": "…"}` | 503 if DB down |
 | GET | `/api/zones` | – | GeoJSON FeatureCollection, `properties: {id, name}` | |
-| GET | `/api/zones/summary` | – | `[{zone_id, name, drivers: {free, offered, busy, offline}, orders: {created, assigned, picked_up, delivered, at_risk}}]` | |
+| GET | `/api/zones/summary` | – | `[{zone_id, name, drivers: {free, offered, busy, offline}, orders: {created, assigned, picked_up, delivered, at_risk}}]` (`free`, `offered`, `busy` count online drivers only, so nobody is counted twice) | |
 | GET | `/api/drivers` | – | `[Driver]` (§2.1) | |
 | GET | `/api/drivers/{id}` | – | `Driver` + `current_order: Order\|null` | 404 |
 | GET | `/api/drivers/{id}/trail?minutes=30` | – | `{"driver_id", "from_sim", "to_sim", "line": GeoJSON LineString}` (sim time window, low-accuracy points left out) | 404, 422 if minutes not 1–120 |
@@ -280,11 +280,13 @@ Copilot tools (inputs are validated; outputs are plain JSON from SQL):
 | Tool | Args | Returns |
 |---|---|---|
 | `zone_summary` | `zone_id?` | same as `/api/zones/summary` |
-| `drivers_in_zone` | `zone_id`, `status?` | `[Driver]` |
-| `orders_at_risk` | `zone_id?` | `[{order_id, driver_id, zone_id, eta, deadline, late_by_min}]` |
-| `driver_details` | `driver_id` | `Driver` + current order + last 3 incidents |
+| `drivers_in_zone` | `zone_id`, `status?` (`free`, `offered`, `busy`, `offline`) | `{total, shown, drivers: [{id, name, status, online, zone_id, current_order_id}]}` |
+| `orders_at_risk` | `zone_id?` (the zone the order is delivered to) | `{total, shown, orders: [{order_id, driver_id, zone_id, eta, deadline, late_by_min}]}` |
+| `driver_details` | `driver_id` | `Driver` + `current_order` + `last_incidents` (3, without the text people wrote) |
 | `order_details` | `order_id` | `Order` |
 | `list_zones` | – | `[{id, name}]` (lets the LLM map "North Zone" → `Z-NORTH`) |
+
+Lists hold at most 25 rows (`shown`) and always give the real `total`, because of the LLM's small token quota.
 
 ---
 
@@ -514,7 +516,9 @@ so an ETA matches when the simulated driver really arrives. Nobody hard-codes sp
 
 ```jsonc
 // latency.json
-{ "run_at": "…", "drivers": 50, "speed": 10, "samples": 30000, "p50_ms": …, "p95_ms": …, "max_ms": … }
+{ "run_at": "…", "drivers": 50, "speed": 10, "duration_s": 300, "samples": 15000, "p50_ms": …, "p95_ms": …, "max_ms": …,
+  "negative_samples": 0,     // points "received before they were sent": above 0 means the two clocks disagree
+  "console_errors": 0 }
 
 // compare.json
 { "run_at": "…", "scenario": "compare_40_orders", "seed": 42, "drivers": 10, "orders": 40,

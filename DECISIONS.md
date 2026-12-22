@@ -76,3 +76,12 @@ Key technical choices, what else we considered, and what we gave up. Newest at t
 | `@playwright/test` (dev only) | Real-browser checks of the map, using the installed Chrome. | checking only by hand |
 | `web/src/contract.ts` | One set of TypeScript types for both pages, so they can't drift apart. | each page writing its own types |
 | Backend DB tests create a throwaway database | Tests never touch the live demo data and can run while the simulator runs. | testing on the live database |
+
+## AI services (23 Dec; tested with fake replies only, not wired to the API yet)
+
+| Choice | Why | Considered instead |
+|---|---|---|
+| Groq `openai/gpt-oss-120b`, then Gemini `gemini-3.5-flash-lite` (names checked in both vendors' docs, 23 Dec) | Both free and both accept the same OpenAI-style JSON, so one small client covers them. Names can be changed in `.env`. | Groq's Llama models (shut down in August 2026 according to Groq) |
+| Replies cached as small files when `LLM_CACHE_DIR` is set | A rerun gives the same answers and costs no quota, also after a restart. | a Redis container; memory only |
+| The ID check rewrites loose forms ("driver 8" to `D0008`) and then checks them | Otherwise an invented driver could slip past a strict pattern. It does not check numbers such as "12 min late". | checking only the exact pattern |
+| Text written by people never goes to the copilot LLM | A voice note could contain instructions aimed at the model. | trusting the prompt to ignore them |
