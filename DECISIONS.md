@@ -71,6 +71,7 @@ Key technical choices, what else we considered, and what we gave up. Newest at t
 |---|---|---|
 | `maplibre-gl` | Draws the map, zones and moving drivers on the GPU, no API key. | Leaflet (slower with many moving markers) |
 | `idb` | Tiny promise wrapper for IndexedDB, used by the driver page's offline queue. | raw IndexedDB (callback code), localStorage (blocks the page, no transactions) |
+| `@fontsource-variable/overpass` | The road-sign font of the design, served from our own server, free (OFL). Its digits line up with `tabular-nums`. | a font from Google's servers (an outside call); the system font (looks like any other app) |
 | `httpx` in the backend | Calls Groq and Gemini over plain HTTP with one timeout and retry policy. | two vendor SDKs |
 | `vitest`, `jsdom`, `@testing-library/react`, `user-event`, `fake-indexeddb`, `ws` (dev only) | Web tests; `ws` runs a fake backend that follows CONTRACTS.md. | Jest (needs extra setup with Vite) |
 | `@playwright/test` (dev only) | Real-browser checks of the map, using the installed Chrome. | checking only by hand |

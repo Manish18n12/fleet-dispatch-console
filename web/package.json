@@ -13,6 +13,7 @@
     "check:resilience": "node scripts/check-resilience.mjs"
   },
   "dependencies": {
+    "@fontsource-variable/overpass": "5.3.1",
     "idb": "8.0.4",
     "maplibre-gl": "6.21.0",
     "react": "19.3.1",
