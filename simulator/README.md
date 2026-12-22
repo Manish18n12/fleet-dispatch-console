@@ -34,8 +34,9 @@ python -m sim --scenario scenarios/compare_40_orders.json --dry-run --out run.js
 
 If the backend is not reachable the simulator prints a clear message and retries every 3 s.
 
-**With docker compose:** `docker compose up` already runs a normal shift. Only one simulator may run at a
-time (two would send GPS for the same drivers), so stop that one first: `docker compose stop simulator`.
+**With docker compose:** `docker compose up` already runs a normal shift. Only one simulator can run at a time:
+starting another one resets the data, and the older one stops by itself. To get the normal shift back:
+`docker compose restart simulator`.
 
 ## Setup and tests
 

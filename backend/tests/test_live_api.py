@@ -3,7 +3,8 @@
 import asyncio
 import json
 import time
-from collections.abc import Iterator
+from datetime import datetime
+from collections.abc import Callable, Iterator
 from typing import Any
 
 import asyncpg
@@ -12,7 +13,8 @@ from fastapi.testclient import TestClient
 from starlette.testclient import WebSocketTestSession
 from starlette.websockets import WebSocketDisconnect
 
-from app.ws.hub import MAX_UNSENT, DispatchClient
+from app.ws import hub as hub_module
+from app.ws.hub import DispatchHub
 
 START = "2026-12-23T09:00:00+05:30"
 DRIVERS = [
@@ -58,7 +60,7 @@ def add_event(url: str, order_id: str) -> int:
 
 @pytest.fixture
 def fleet(client: TestClient) -> Iterator[TestClient]:
-    assert client.post("/api/admin/reset", json=RESET).json() == {"ok": True}
+    assert client.post("/api/admin/reset", json=RESET).json()["ok"] is True
     yield client
 
 
@@ -83,7 +85,7 @@ def test_reset_replaces_drivers_clears_the_run_and_restarts_order_numbers(
 
     assert run_sql(test_db_url, "SELECT count(*) FROM orders")[0][0] == 0
     drivers = run_sql(test_db_url, "SELECT id, status, controller, last_sim_ts, last_seq FROM drivers ORDER BY id")
-    assert [tuple(d) for d in drivers] == [(f"D000{n}", "free", "sim", None, 0) for n in (1, 2)]
+    assert [tuple(d) for d in drivers] == [(f"D000{n}", "free", "sim", datetime.fromisoformat(START), 0) for n in (1, 2)]
     assert run_sql(test_db_url, new_order)[0]["id"] == "O00001"
     assert add_event(test_db_url, "O00001") > first_event
 
@@ -177,11 +179,102 @@ def test_a_bad_last_event_id_is_refused(fleet: TestClient, bad: str) -> None:
         pass
 
 
-def test_a_page_that_stops_reading_is_marked_too_slow() -> None:
-    page = DispatchClient(ws=None)  # type: ignore[arg-type]  # nothing is sent in this test
-    page._held = None
-    for _ in range(MAX_UNSENT):
-        page.push({"type": "ping"}, "{}")
-    assert not page.too_slow.is_set()
-    page.push({"type": "ping"}, "{}")
-    assert page.too_slow.is_set()
+def test_the_first_point_of_a_run_must_be_near_the_start_position(fleet: TestClient) -> None:
+    """Without this, one point in the sea would be believed and every real one after it refused."""
+    with fleet.websocket_connect("/ws/ingest") as sim:
+        sim.send_json(gps(lat=0))
+        assert sim.receive_json()["code"] == "bad_points"
+
+
+def test_a_new_run_stops_the_older_simulator(client: TestClient, test_db_url: str) -> None:
+    old_run = client.post("/api/admin/reset", json=RESET).json()["run_id"]
+    with client.websocket_connect(f"/ws/ingest?run_id={old_run}") as old_sim:
+        client.post("/api/admin/reset", json=RESET)
+        old_sim.send_json(clock(sim_now="2026-12-23T15:00:00+05:30"))
+        with pytest.raises(WebSocketDisconnect) as closed:
+            old_sim.receive_json()
+        assert closed.value.code == 4002
+    assert run_sql(test_db_url, "SELECT sim_now FROM sim_clock")[0][0] == datetime.fromisoformat(START)
+
+
+class FakePage:
+    """Stands in for a browser's WebSocket: `sent` is what it got, `stuck` makes it stop reading."""
+
+    def __init__(self, stuck: bool = False) -> None:
+        self.sent: list[dict[str, Any]] = []
+        self.closed_with: int | None = None
+        self.stuck = stuck
+        self.leave = asyncio.Event()
+
+    async def send_text(self, text: str) -> None:
+        if self.stuck:
+            await asyncio.Event().wait()
+        self.sent.append(json.loads(text))
+
+    async def receive(self) -> dict[str, str]:
+        await self.leave.wait()
+        return {"type": "websocket.disconnect"}
+
+    async def close(self, code: int) -> None:
+        self.closed_with = code
+
+
+async def wait_until(done: Callable[[], bool]) -> None:
+    async with asyncio.timeout(5):
+        while not done():
+            await asyncio.sleep(0.01)
+
+
+@pytest.mark.asyncio
+async def test_an_event_that_commits_while_the_snapshot_is_read_arrives_exactly_once(
+    pool: asyncpg.Pool, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    hub, page = DispatchHub(pool), FakePage()
+    insert = "INSERT INTO events (type, payload) VALUES ('order.created', '{}') RETURNING event_id"
+    committed: list[int] = []
+    real_read = hub_module.read_dispatch_state
+
+    async def read_with_events_around_it(*args: Any) -> Any:
+        committed.append(await pool.fetchval(insert))  # before the snapshot: the snapshot covers it
+        await hub.send_new_events()
+        state = await real_read(*args)
+        committed.append(await pool.fetchval(insert))  # after it: only the held messages have it
+        await hub.send_new_events()
+        return state
+
+    monkeypatch.setattr(hub_module, "read_dispatch_state", read_with_events_around_it)
+    serving = asyncio.create_task(hub.serve(page, None))
+    await wait_until(lambda: len(page.sent) >= 3)
+    page.leave.set()
+    await serving
+
+    assert [m["type"] for m in page.sent] == ["hello", "snapshot", "event"]
+    assert page.sent[1]["last_event_id"] == committed[0]
+    assert page.sent[2]["event_id"] == committed[1]
+
+
+@pytest.mark.asyncio
+async def test_a_page_that_stops_reading_is_closed_and_others_go_on(pool: asyncpg.Pool) -> None:
+    hub, stuck, good = DispatchHub(pool), FakePage(stuck=True), FakePage()
+    serving = [asyncio.create_task(hub.serve(page, None)) for page in (stuck, good)]
+    await wait_until(lambda: len(good.sent) == 2)
+    for _ in range(hub_module.MAX_UNSENT + 5):
+        await hub.send_ping()
+        await asyncio.sleep(0.001)
+    await wait_until(lambda: stuck.closed_with is not None)
+    assert stuck.closed_with == 1013 and good.closed_with is None
+    good.leave.set()
+    await asyncio.gather(*serving)
+
+
+@pytest.mark.asyncio
+async def test_a_burst_of_events_does_not_close_a_healthy_page(pool: asyncpg.Pool) -> None:
+    hub, page = DispatchHub(pool), FakePage()
+    serving = asyncio.create_task(hub.serve(page, None))
+    await wait_until(lambda: len(page.sent) == 2)
+    await pool.execute("INSERT INTO events (type, payload) SELECT 'order.created', '{}' FROM generate_series(1, 400)")
+    await hub.send_new_events()
+    await wait_until(lambda: len(page.sent) == 402)
+    assert page.closed_with is None
+    page.leave.set()
+    await serving

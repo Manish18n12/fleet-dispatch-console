@@ -7,7 +7,7 @@ import sys
 from contextlib import nullcontext
 from pathlib import Path
 
-from sim.backend import Backend, BackendError, HttpBackend, log
+from sim.backend import Backend, BackendError, HttpBackend, RunReplaced, log
 from sim.dryrun import DryRunBackend
 from sim.engine import Simulation
 from sim.roadgraph import RoadNetwork, graph_path
@@ -65,6 +65,9 @@ def main(argv: list[str] | None = None) -> int:
     except BackendError as exc:
         log(f"The backend refused the run: {exc}")
         return 1
+    except RunReplaced:
+        log("Stopped: another simulator run was started, and only one may run at a time.")
+        return 0  # not a failure, so docker compose does not start this one again
     except OSError as exc:
         log(f"Cannot read a file: {exc}")
         return 2

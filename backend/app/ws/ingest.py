@@ -7,6 +7,7 @@ import json
 import logging
 from collections.abc import Awaitable, Callable
 from typing import Any
+from uuid import UUID
 
 import asyncpg
 from fastapi import APIRouter, WebSocket
@@ -15,7 +16,7 @@ from starlette.websockets import WebSocketDisconnect
 
 from app.errors import DB_ERRORS, first_problem
 from app.schemas import ClockMessage, GpsBatch, RouteMessage
-from app.services.clock import read_clock, save_clock
+from app.services.clock import StaleRun, read_clock, read_run_id, save_clock
 from app.services.gps import SimTsInFuture, save_batch
 from app.ws.hub import DispatchHub
 
@@ -23,6 +24,7 @@ log = logging.getLogger(__name__)
 router = APIRouter()
 
 MAX_REASONS_SHOWN = 3
+REPLACED_RUN_CODE = 4002  # a newer simulator run has started; the old simulator stops
 
 
 class BadMessage(Exception):
@@ -32,11 +34,19 @@ class BadMessage(Exception):
 
 
 @router.websocket("/ws/ingest")
-async def ingest_socket(ws: WebSocket) -> None:
+async def ingest_socket(ws: WebSocket, run_id: UUID | None = None) -> None:
     await ws.accept()
     pool, hub = ws.app.state.pool, ws.app.state.hub
+    if run_id is None:
+        async with pool.acquire() as conn:
+            run_id = await read_run_id(conn)
     while (frame := await ws.receive())["type"] != "websocket.disconnect":
-        error = await handle_frame(frame.get("text"), pool, hub)
+        try:
+            error = await handle_frame(frame.get("text"), pool, hub, run_id)
+        except StaleRun:
+            log.info("Closed an old simulator's connection: a newer run has started")
+            await ws.close(code=REPLACED_RUN_CODE, reason="A newer simulator run has started.")
+            return
         if error is not None:
             log.warning("Refused on /ws/ingest: %s: %s", error.code, error)
             try:
@@ -45,10 +55,10 @@ async def ingest_socket(ws: WebSocket) -> None:
                 return  # the simulator left before it could read the reply
 
 
-async def handle_frame(text: str | None, pool: asyncpg.Pool, hub: DispatchHub) -> BadMessage | None:
-    """Work through one message. Returns what was wrong with it, or None."""
+async def handle_frame(text: str | None, pool: asyncpg.Pool, hub: DispatchHub, run_id: UUID) -> BadMessage | None:
+    """Work through one message. Returns what was wrong with it, or None. Raises StaleRun for an old run."""
     try:
-        await _handle_message(_parse(text), pool, hub)
+        await _handle_message(_parse(text), pool, hub, run_id)
     except BadMessage as exc:
         return exc
     except ValidationError as exc:
@@ -71,35 +81,35 @@ def _parse(text: str | None) -> dict[str, Any]:
     return message
 
 
-async def _handle_message(message: dict[str, Any], pool: asyncpg.Pool, hub: DispatchHub) -> None:
+async def _handle_message(message: dict[str, Any], pool: asyncpg.Pool, hub: DispatchHub, run_id: UUID) -> None:
     handler = HANDLERS.get(str(message.get("type")))
     if handler is None:
         raise BadMessage("unknown_type", "Unknown message type.")
     async with pool.acquire() as conn:
-        await handler(message, conn, hub)
+        await handler(message, conn, hub, run_id)
 
 
-async def _on_clock(message: dict[str, Any], conn: asyncpg.Connection, hub: DispatchHub) -> None:
-    await save_clock(conn, ClockMessage.model_validate(message))
-    hub.broadcast({"type": "clock", **await read_clock(conn)})
+async def _on_clock(message: dict[str, Any], conn: asyncpg.Connection, hub: DispatchHub, run_id: UUID) -> None:
+    await save_clock(conn, ClockMessage.model_validate(message), run_id)
+    hub.broadcast([{"type": "clock", **await read_clock(conn)}])
 
 
-async def _on_gps_batch(message: dict[str, Any], conn: asyncpg.Connection, hub: DispatchHub) -> None:
-    result = await save_batch(conn, GpsBatch.model_validate(message))
+async def _on_gps_batch(message: dict[str, Any], conn: asyncpg.Connection, hub: DispatchHub, run_id: UUID) -> None:
+    result = await save_batch(conn, GpsBatch.model_validate(message), run_id)
     hub.driver_moved(result.moved)
     if result.refused:
         shown = "; ".join(result.refused[:MAX_REASONS_SHOWN])
         raise BadMessage("bad_points", f"{len(result.refused)} of {len(message['points'])} points refused: {shown}")
 
 
-async def _on_route(message: dict[str, Any], conn: asyncpg.Connection, hub: DispatchHub) -> None:
+async def _on_route(message: dict[str, Any], conn: asyncpg.Connection, _: DispatchHub, run_id: UUID) -> None:
     route = RouteMessage.model_validate(message)
     await conn.execute(
         "UPDATE drivers SET route = ST_SetSRID(ST_GeomFromGeoJSON($2), 4326)::geography"
-        " WHERE id = $1 AND controller = 'sim'",
-        route.driver_id, route.line.model_dump_json(),
+        " WHERE id = $1 AND controller = 'sim' AND (SELECT run_id FROM sim_clock WHERE id = 1) = $3",
+        route.driver_id, route.line.model_dump_json(), run_id,
     )
 
 
-Handler = Callable[[dict[str, Any], asyncpg.Connection, DispatchHub], Awaitable[None]]
+Handler = Callable[[dict[str, Any], asyncpg.Connection, DispatchHub, UUID], Awaitable[None]]
 HANDLERS: dict[str, Handler] = {"clock": _on_clock, "gps_batch": _on_gps_batch, "route": _on_route}

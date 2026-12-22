@@ -23,8 +23,8 @@ LOCATIONS_EVERY_S = 0.25
 EVENTS_EVERY_S = 0.25
 PING_EVERY_S = 5.0
 EVENTS_PER_READ = 500
-MAX_UNSENT = 100          # about 20 s of messages
-TOO_SLOW_CODE = 1013      # "try again later": the page reconnects and gets a new snapshot
+MAX_UNSENT = 100          # groups of messages, about 20 s
+TRY_AGAIN_CODE = 1013     # "try again later": the page reconnects and gets a new snapshot
 
 Message = dict[str, Any]
 
@@ -38,22 +38,23 @@ class DispatchClient:
         self._unsent: asyncio.Queue[list[str]] = asyncio.Queue()
         self._held: list[Message] | None = []  # None = live; a list = messages wait for the snapshot
         self._last_event_id = 0  # events up to here are already in the page's snapshot
-        self.too_slow = asyncio.Event()
+        self.must_close = asyncio.Event()
 
     def hold(self) -> None:
         """Keep live messages back until the next snapshot is queued."""
         if self._held is None:
             self._held = []
 
-    def push(self, message: Message, text: str) -> None:
+    def push(self, messages: list[Message], texts: list[str]) -> None:
+        """Queue one group. `texts` is the same group as JSON, made once for all pages."""
+        if self.must_close.is_set():
+            return  # after a gap nothing more may follow, or the page would think it has everything
         if self._held is not None:
-            self._held.append(message)
-        elif self._already_has(message):
-            return
+            self._held += messages
         elif self._unsent.qsize() >= MAX_UNSENT:
-            self.too_slow.set()
+            self.must_close.set()
         else:
-            self._unsent.put_nowait([text])
+            self._unsent.put_nowait([t for m, t in zip(messages, texts, strict=True) if not self._already_has(m)])
 
     def send_state(self, state: DispatchState) -> None:
         """Queue hello, missed events and snapshot as one unit, then what was held back meanwhile."""
@@ -99,7 +100,7 @@ class DispatchHub:
         """Run one page's connection until either side closes it (CONTRACTS.md section 4.2)."""
         client = DispatchClient(ws)
         self._clients.add(client)  # subscribed before reading the state, so nothing falls in between
-        jobs = [asyncio.create_task(job) for job in (client.run_sender(), _wait_for_close(ws), client.too_slow.wait())]
+        jobs = [asyncio.create_task(job) for job in (client.run_sender(), _wait_for_close(ws), client.must_close.wait())]
         try:
             await self._refresh(client, last_event_id)
             await asyncio.wait(jobs, return_when=asyncio.FIRST_COMPLETED)
@@ -108,15 +109,17 @@ class DispatchHub:
         finally:
             self._clients.discard(client)
             await _stop_jobs(jobs)
-        await _close_quietly(ws, TOO_SLOW_CODE)
+        await _close_quietly(ws, TRY_AGAIN_CODE)
 
     async def refresh_all(self) -> None:
         """After a reset: every open page gets a new hello and snapshot."""
         self._changed.clear()  # positions from before the reset
-        results = await asyncio.gather(*(self._refresh(c, None) for c in list(self._clients)), return_exceptions=True)
-        for error in results:
+        clients = list(self._clients)
+        results = await asyncio.gather(*(self._refresh(client, None) for client in clients), return_exceptions=True)
+        for client, error in zip(clients, results, strict=True):
             if isinstance(error, Exception):
-                log.warning("Could not refresh a dispatcher page: %r", error)
+                log.warning("Could not refresh a dispatcher page, so it must reconnect: %r", error)
+                client.must_close.set()
 
     async def _refresh(self, client: DispatchClient, last_event_id: int | None) -> None:
         async with client.refresh_lock:
@@ -125,10 +128,11 @@ class DispatchHub:
 
     # --- live messages ----------------------------------------------------------------------
 
-    def broadcast(self, message: Message) -> None:
-        text = json.dumps(message)
+    def broadcast(self, messages: list[Message]) -> None:
+        """Send a group to every page. A group counts once, so a burst of events can't make a page look slow."""
+        texts = [json.dumps(message) for message in messages]
         for client in self._clients:
-            client.push(message, text)
+            client.push(messages, texts)
 
     def driver_moved(self, locations: list[Message]) -> None:
         """Remember only the newest position per driver; it goes out with the next group."""
@@ -138,18 +142,18 @@ class DispatchHub:
         if not self._changed:
             return
         changed, self._changed = self._changed, {}
-        self.broadcast({"type": "locations", "server_sent_at": _now_ms(), "drivers": list(changed.values())})
+        self.broadcast([{"type": "locations", "server_sent_at": _now_ms(), "drivers": list(changed.values())}])
 
     async def send_new_events(self) -> None:
         """Read events from the table instead of from memory: always committed, always in order."""
         async with self._pool.acquire() as conn:
             events = await read_events_after(conn, self._last_event_id, EVENTS_PER_READ)
-        for event in events:
-            self.broadcast(event)
-            self._last_event_id = event["event_id"]
+        if events:
+            self.broadcast(events)
+            self._last_event_id = events[-1]["event_id"]
 
     async def send_ping(self) -> None:
-        self.broadcast({"type": "ping"})
+        self.broadcast([{"type": "ping"}])
 
 
 async def _repeat(every_s: float, job: Callable[[], Awaitable[None]]) -> None:

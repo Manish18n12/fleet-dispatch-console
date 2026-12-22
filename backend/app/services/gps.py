@@ -5,10 +5,12 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from enum import Enum
 from typing import Any
+from uuid import UUID
 
 import asyncpg
 from pydantic import ValidationError
 
+from app.services.clock import StaleRun, read_run_id
 from app.services.geo import haversine_m
 from app.timeutil import iso
 from app.schemas import GpsBatch, GpsPoint
@@ -69,13 +71,16 @@ def parse_points(raw_points: Iterable[Any], result: BatchResult) -> list[GpsPoin
     return points
 
 
-async def save_batch(conn: asyncpg.Connection, batch: GpsBatch) -> BatchResult:
+async def save_batch(conn: asyncpg.Connection, batch: GpsBatch, run_id: UUID) -> BatchResult:
     """Check and store one batch in one transaction. Returns who moved and what was refused."""
     result = BatchResult()
     points = parse_points(batch.points, result)
     async with conn.transaction():
-        await _check_not_in_future(conn, batch.sim_ts)
+        # Lock first: a reset waits for this lock, so the run can't change between this check and the save.
         drivers = await _lock_drivers(conn, [p.driver_id for p in points])
+        if await read_run_id(conn) != run_id:
+            raise StaleRun
+        await _check_not_in_future(conn, batch.sim_ts)
         kept: list[GpsPoint] = []
         for point in points:
             driver = drivers.get(point.driver_id)

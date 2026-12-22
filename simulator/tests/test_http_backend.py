@@ -10,7 +10,7 @@ import pytest
 from websockets.asyncio.server import serve
 
 from sim import backend as backend_module
-from sim.backend import BackendError, HttpBackend
+from sim.backend import BackendError, HttpBackend, RunReplaced
 from sim.engine import Simulation
 
 from conftest import make_scenario
@@ -27,7 +27,7 @@ def rest_handler(calls: list, *, fail_pickup: bool = False):
             return httpx.Response(409, json={"error": {"code": "bad_status", "message": "nope"}})
         if path == "/api/orders":
             return httpx.Response(201, json={"id": "O00001", "status": "created"})
-        return httpx.Response(200, json={"ok": True})
+        return httpx.Response(200, json={"ok": True, "run_id": "run-1"})
     return handle
 
 
@@ -105,3 +105,22 @@ def test_unreachable_backend_prints_a_clear_message_and_keeps_retrying(monkeypat
     asyncio.run(go())
     err = capsys.readouterr().err
     assert err.count("not reachable") >= 2 and "Retrying" in err
+
+
+def test_an_older_run_stops_when_the_server_says_a_newer_one_started(net):
+    paths: list[str] = []
+
+    async def handler(ws):
+        paths.append(ws.request.path)
+        await ws.recv()
+        await ws.close(code=4002)
+
+    async def run():
+        async with serve(handler, "127.0.0.1", 0) as server:
+            url = f"http://127.0.0.1:{server.sockets[0].getsockname()[1]}"
+            sim = Simulation(make_scenario(duration_min=60), net, HttpBackend(url, httpx.MockTransport(rest_handler([]))), pace=True)
+            await asyncio.wait_for(sim.run(), 15)
+
+    with pytest.raises(RunReplaced):
+        asyncio.run(run())
+    assert paths == ["/ws/ingest?run_id=run-1"]  # it did not connect again

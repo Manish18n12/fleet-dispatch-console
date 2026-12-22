@@ -5,7 +5,7 @@ from typing import Annotated, Any, Literal
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, field_validator
 
-DriverId = Annotated[str, Field(pattern=r"^D\d{4,5}$")]
+DriverId = Annotated[str, Field(pattern=r"^D[0-9]{4,5}$")]
 Lat = Annotated[float, Field(ge=-90, le=90, allow_inf_nan=False)]
 Lng = Annotated[float, Field(ge=-180, le=180, allow_inf_nan=False)]
 Speed = Annotated[float, Field(gt=0, le=1000, allow_inf_nan=False)]

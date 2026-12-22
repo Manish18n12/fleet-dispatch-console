@@ -102,7 +102,9 @@ async def read_last_event_id(conn: asyncpg.Connection) -> int:
 async def read_dispatch_state(pool: asyncpg.Pool, last_event_id: int | None) -> DispatchState:
     """Read everything in one REPEATABLE READ transaction, so the snapshot and its event number match."""
     async with pool.acquire() as conn, conn.transaction(isolation="repeatable_read", readonly=True):
-        # drivers first: a reset locks the tables in that order too, so the two can't deadlock.
+        # Wait for a running reset before this transaction's view of the data is fixed, or the page would see
+        # emptied tables. A reset locks drivers first too, so the two can't deadlock.
+        await conn.execute("LOCK TABLE drivers IN ACCESS SHARE MODE")
         drivers = [driver_json(row) for row in await conn.fetch(DRIVERS_SQL)]
         orders = [order_json(row) for row in await conn.fetch(ORDERS_SQL)]
         incidents = [incident_json(row) for row in await conn.fetch(INCIDENTS_SQL)]

@@ -12,9 +12,9 @@ router = APIRouter(prefix="/api/admin")
 
 
 @router.post("/reset")
-async def reset(body: ResetRequest, request: Request) -> dict[str, bool]:
+async def reset(body: ResetRequest, request: Request) -> dict[str, bool | str]:
     async with request.app.state.pool.acquire() as conn:
-        await reset_run(conn, body)
+        run_id = await reset_run(conn, body)
     await request.app.state.hub.refresh_all()
     log.info("Reset for scenario %s, seed %s, %d drivers", body.scenario, body.seed, len(body.drivers))
-    return {"ok": True}
+    return {"ok": True, "run_id": str(run_id)}

@@ -7,9 +7,10 @@ from typing import Any, Protocol
 
 import httpx
 from websockets.asyncio.client import connect
-from websockets.exceptions import WebSocketException
+from websockets.exceptions import ConnectionClosed, WebSocketException
 
 RETRY_S = 3.0
+REPLACED_RUN_CODE = 4002  # close code: another run was started after ours (CONTRACTS.md §0, "Runs")
 REST_TIMEOUT_S = 15.0
 
 
@@ -24,6 +25,10 @@ class BackendError(Exception):
 
 class BackendUnavailable(Exception):
     """The backend could not be reached at all."""
+
+
+class RunReplaced(Exception):
+    """Another simulator run was started; this one must stop, or both would move the same drivers."""
 
 
 class Backend(Protocol):
@@ -52,6 +57,8 @@ class HttpBackend:
         self._ws: Any = None
         self._ws_task: asyncio.Task | None = None
         self._ws_warned = False
+        self._run_id = ""
+        self._replaced = False
 
     def set_tick(self, tick: int) -> None:
         """Only the dry run labels lines with the tick."""
@@ -77,7 +84,7 @@ class HttpBackend:
     async def _reset_with_retry(self, body: dict) -> None:
         while True:
             try:
-                await self._request("POST", "/api/admin/reset", body)
+                self._run_id = (await self._request("POST", "/api/admin/reset", body))["run_id"]
                 return
             except BackendUnavailable as exc:
                 log(f"Backend not reachable at {self.base_url} ({exc}). Is it running? Retrying in {RETRY_S:.0f} s.")
@@ -90,7 +97,7 @@ class HttpBackend:
     # --- websocket --------------------------------------------------------------------------
 
     def _ws_url(self) -> str:
-        return self.base_url.replace("https://", "wss://", 1).replace("http://", "ws://", 1) + "/ws/ingest"
+        return self.base_url.replace("https://", "wss://", 1).replace("http://", "ws://", 1) + f"/ws/ingest?run_id={self._run_id}"
 
     async def _ws_loop(self) -> None:
         """Keep the socket open; read server messages into the inbox."""
@@ -101,12 +108,19 @@ class HttpBackend:
                     log("Connected to /ws/ingest")
                     async for raw in ws:
                         self._inbox.append(json.loads(raw))
+            except ConnectionClosed as exc:
+                self._replaced = exc.rcvd is not None and exc.rcvd.code == REPLACED_RUN_CODE
+                log(f"/ws/ingest closed ({exc}).")
             except (OSError, WebSocketException, ValueError) as exc:
                 log(f"/ws/ingest closed or unreachable ({exc!r}). Reconnecting in {RETRY_S:.0f} s.")
             self._ws = None
+            if self._replaced:
+                return
             await asyncio.sleep(RETRY_S)
 
     async def send_ws(self, message: dict) -> None:
+        if self._replaced:
+            raise RunReplaced
         ws = self._ws
         if ws is None:
             if not self._ws_warned:
