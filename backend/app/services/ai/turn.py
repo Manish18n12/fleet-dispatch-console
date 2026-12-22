@@ -5,7 +5,7 @@ from typing import Any
 
 import asyncpg
 
-from app.services.ai.guard import Facts
+from app.services.ai.facts import Facts
 from app.services.ai.tools import run_tool
 from app.services.clock import read_clock
 
@@ -31,4 +31,4 @@ async def start_turn(pool: asyncpg.Pool) -> Turn:
     async with pool.acquire() as conn:
         zones = {row["id"]: row["name"] for row in await conn.fetch("SELECT id, name FROM zones ORDER BY id")}
         clock = await read_clock(conn)
-    return Turn(pool, Facts(zones), clock["sim_now"])
+    return Turn(pool, Facts(zones, clock["sim_now"]), clock["sim_now"])

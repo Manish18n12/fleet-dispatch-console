@@ -202,3 +202,31 @@ async def test_llm_failing_mid_turn_uses_the_rule(pool, fake, reply_with, late_o
 async def test_question_length_is_checked(pool, fake, question):
     with pytest.raises(ValueError):
         await answer_question(pool, fake.client(), question)
+
+
+@pytest.mark.asyncio
+async def test_list_of_zones_can_not_back_an_answer_about_orders(pool, fake, reply_with):
+    fake.script(
+        reply_with["tool"]("list_zones"), reply_with["text"]("Nobody will be late."), reply_with["text"]("No one is late."),
+    )
+    assert (await answer_question(pool, fake.client(), QUESTION)).source == "rejected"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("zone", ["north", "central", "south", "omr", "all zones"])
+@pytest.mark.parametrize("ask", ["late", "free", "busy", "offered", "offline", "how is"])
+async def test_rule_sentences_always_pass_the_guard(pool, fake, fleet, late_order, zone, ask):
+    for n in range(4, 40):  # more than one page of drivers in North Zone
+        await fleet.driver(f"D{n:04d}", 13.10, 80.25, ("free", "busy", "offered")[n % 3], seen_s_ago=n % 2 * 60)
+    await fleet.order(deadline_min=30, eta_min=31)  # late, and no driver yet
+    result = await answer_question(pool, fake.client({}), f"{ask} drivers in {zone}?")
+    assert result.source == "rule_fallback"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("status", ["created", "assigned", "picked_up", "delivered", "cancelled"])
+async def test_rule_sentences_about_one_order_or_driver_pass_the_guard(pool, fake, fleet, status):
+    driver_id = None if status in ("created", "cancelled") else "D0003"
+    await fleet.order(status, driver_id, eta_min=75)
+    for question in ("where is O00001", "D0003 and O00001", "D0003, D0004 and D0999", "O00009"):
+        assert (await answer_question(pool, fake.client({}), question)).source == "rule_fallback"
