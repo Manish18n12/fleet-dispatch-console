@@ -64,3 +64,15 @@ Key technical choices, what else we considered, and what we gave up. Newest at t
 - **Chosen:** `simulator/data/road_speeds.json`, read by the simulator and (through the same read-only mount) the backend.
 - **Considered:** a speed table in the simulator code and a copy in the backend code.
 - **Trade-off:** one small file to load at start. In return ETAs and real (simulated) arrival times can't drift apart because someone changed one copy.
+
+## Live map libraries (23 Dec)
+
+| Choice | Why | Considered instead |
+|---|---|---|
+| `maplibre-gl` | Draws the map, zones and moving drivers on the GPU, no API key. | Leaflet (slower with many moving markers) |
+| `idb` | Tiny promise wrapper for IndexedDB, used by the driver page's offline queue. | raw IndexedDB (callback code), localStorage (blocks the page, no transactions) |
+| `httpx` in the backend | Calls Groq and Gemini over plain HTTP with one timeout and retry policy. | two vendor SDKs |
+| `vitest`, `jsdom`, `@testing-library/react`, `user-event`, `fake-indexeddb`, `ws` (dev only) | Web tests; `ws` runs a fake backend that follows CONTRACTS.md. | Jest (needs extra setup with Vite) |
+| `@playwright/test` (dev only) | Real-browser checks of the map, using the installed Chrome. | checking only by hand |
+| `web/src/contract.ts` | One set of TypeScript types for both pages, so they can't drift apart. | each page writing its own types |
+| Backend DB tests create a throwaway database | Tests never touch the live demo data and can run while the simulator runs. | testing on the live database |

@@ -1,4 +1,4 @@
-import { defineConfig } from "vite";
+import { defineConfig } from "vitest/config";
 import react from "@vitejs/plugin-react";
 
 // The browser talks only to this server; it forwards API and WebSocket calls to the backend,
@@ -14,4 +14,5 @@ export default defineConfig({
   plugins: [react()],
   server: { host: true, port: 5173, proxy },
   preview: { host: true, port: 5173, proxy },
+  test: { environment: "jsdom", include: ["src/**/*.test.{ts,tsx}"] },
 });
