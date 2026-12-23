@@ -1,19 +1,23 @@
-import { memo, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { ZoneCollection } from "../contract";
+import Notice from "../Notice";
+import { prefersReducedMotion } from "../reducedMotion";
 import type { Fleet } from "./fleet";
 import { FleetMap, type BasemapStatus } from "./fleetMap";
+import type { FreeByZone } from "./zoneBoards";
 
 /** 30 frames a second looks smooth at city zoom and costs half of 60. */
 const FRAME_MS = 33;
-/** With nothing moving, redraw this often so a driver going offline still fades. */
+/** With nothing moving, redraw this often so a driver going offline still changes its marker. */
 const IDLE_FRAME_MS = 500;
 
 interface Props {
   fleet: Fleet;
   zones: ZoneCollection | null;
+  freeByZone: FreeByZone;
 }
 
-function MapCanvas({ fleet, zones }: Props) {
+export default function MapCanvas({ fleet, zones, freeByZone }: Props) {
   const container = useRef<HTMLDivElement>(null);
   const [map, setMap] = useState<FleetMap | null>(null);
   const [basemap, setBasemap] = useState<BasemapStatus>("loading");
@@ -40,12 +44,16 @@ function MapCanvas({ fleet, zones }: Props) {
   }, [map, zones]);
 
   useEffect(() => {
+    map?.setFreeByZone(freeByZone);
+  }, [map, freeByZone]);
+
+  useEffect(() => {
     if (!map) return;
     let lastDrawMs = 0;
     const draw = () => {
       const now = Date.now();
       if (now - lastDrawMs >= (fleet.anyMoving(now) ? FRAME_MS : IDLE_FRAME_MS)) {
-        map.setDrivers(fleet.features(now));
+        map.setDrivers(fleet.features(now, prefersReducedMotion()));
         lastDrawMs = now;
       }
       frame = requestAnimationFrame(draw);
@@ -64,15 +72,16 @@ function MapCanvas({ fleet, zones }: Props) {
         </div>
       )}
       {basemap === "failed" && (
-        <div className="notice notice-bottom" role="status">
-          <span>The street map did not load. Zones and drivers are not affected.</span>
-          <button type="button" onClick={() => void map?.loadBasemap()}>
-            Load street map
-          </button>
+        <div className="notice-bottom">
+          <Notice
+            kind="error"
+            role="status"
+            action={{ label: "Load street map", onPress: () => void map?.loadBasemap() }}
+          >
+            The street map did not load. Zones and drivers are not affected.
+          </Notice>
         </div>
       )}
     </>
   );
 }
-
-export default memo(MapCanvas);

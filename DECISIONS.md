@@ -71,6 +71,7 @@ Key technical choices, what else we considered, and what we gave up. Newest at t
 |---|---|---|
 | `maplibre-gl` | Draws the map, zones and moving drivers on the GPU, no API key. | Leaflet (slower with many moving markers) |
 | `idb` | Tiny promise wrapper for IndexedDB, used by the driver page's offline queue. | raw IndexedDB (callback code), localStorage (blocks the page, no transactions) |
+| `@fontsource-variable/overpass` | The road-sign font of the design, served from our own server, free (OFL). Its digits line up with `tabular-nums`. | a font from Google's servers (an outside call); the system font (looks like any other app) |
 | `httpx` in the backend | Calls Groq and Gemini over plain HTTP with one timeout and retry policy. | two vendor SDKs |
 | `vitest`, `jsdom`, `@testing-library/react`, `user-event`, `fake-indexeddb`, `ws` (dev only) | Web tests; `ws` runs a fake backend that follows CONTRACTS.md. | Jest (needs extra setup with Vite) |
 | `@playwright/test` (dev only) | Real-browser checks of the map, using the installed Chrome. | checking only by hand |
@@ -92,10 +93,10 @@ Key technical choices, what else we considered, and what we gave up. Newest at t
 ### 8. Save first, then broadcast
 - **Chosen:** one transaction per GPS batch (check, update `drivers`, add `location_history`), then the points go to the pages in one group every 250 ms.
 - **Considered:** broadcast first and save in the background.
-- **Trade-off:** a slow database makes the map late. In return the map never shows a position the database lost, and the checks always use the true last position. With 50 drivers p95 is 309 ms. The scale test will show when this stops being enough.
+- **Trade-off:** a slow database makes the map late. In return the map never shows a position the database lost, and the checks always use the true last position. With 50 drivers p95 is 261 ms. The scale test will show when this stops being enough.
 
 ### 9. What "latency" means here
-- **Chosen:** time from the simulator writing the message to the browser receiving it, for every point (`docs/results/latency.json`). The dot starts moving at once and slides for 1.25 s, so it is fully at the new place about 1.6 s after sending at p95, inside the 2 s target.
+- **Chosen:** time from the simulator writing the message to the browser receiving it, for every point (`docs/results/latency.json`). The dot starts moving at once and slides for 1.25 s, so it is fully at the new place about 1.5 s after sending at p95, inside the 2 s target.
 - **Considered:** jumping to each new point, which looks bad; or reporting only server time, which hides part of the delay.
 - **Trade-off:** smoothness costs up to 1.25 s of position lag. If the server falls more than one update behind, an older point is replaced by a newer one and never counted, so the scale test must also compare the number of samples with drivers × seconds.
 
@@ -114,5 +115,12 @@ Key technical choices, what else we considered, and what we gave up. Newest at t
 - **Considered:** the earlier smaller boxes (drivers on western roads were in no zone); real district borders.
 - **Trade-off:** the strips are simple, not true districts: the OMR strip also holds roads west of the real OMR. In return every driver and order always belongs to exactly one zone.
 
-### 13. Known limits
+### 13. The design was chosen by a panel (docs/DESIGN.md)
+- **How:** five AI agents (dispatcher, visual designer, motion engineer, driver, critic) each wrote a proposal with sources, criticised the others, improved their own, then voted, never for their own.
+- **Votes:** dispatcher 2 (motion, driver), critic 1 (dispatcher), visual 1 (critic), motion 1 (visual), driver 0. Winning needed 4, so a sixth agent, the judge, decided.
+- **Chosen:** the dispatcher's design: only an order that needs you stands out, as an Indian kilometre stone. A black-and-white road kerb measures time and distance.
+- **Changed by the judge because any app could look like that:** dark header, colour legend, big "50" tile, green "Live" dot, rounded cards. Now: roads first on the map, one table set like a distance sign, zone boards, a kerb as map scale and countdown.
+- **Trade-off:** four colours with one meaning each, so buttons and errors are plain ink. Under one type of colour blindness, green and red look close, so every state also has its own shape.
+
+### 14. Known limits
 - `/api/admin/reset` and `/ws/ingest` have no login. That is fine on a laptop, not on the internet.

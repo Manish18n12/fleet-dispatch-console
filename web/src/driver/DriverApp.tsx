@@ -1,12 +1,15 @@
+import type { ReactNode } from "react";
 import { useParams } from "react-router-dom";
-import ConnectionBar from "./ConnectionBar";
+import Notice from "../Notice";
+import { ConnectionBand, ConnectionMessage, OnlineMark } from "./ConnectionBar";
 import "./driver.css";
 import JobCard from "./JobCard";
 import OfferCard from "./OfferCard";
-import type { DriverSession, SessionOptions, SessionState } from "./session";
+import ReportProblem from "./ReportProblem";
+import { REPLACED_TEXT, type DriverSession, type SessionOptions, type SessionState } from "./session";
+import Stone from "./Stone";
 import TakeOverCard from "./TakeOverCard";
 import { useDriverSession } from "./useDriverSession";
-import VoiceNote from "./VoiceNote";
 
 interface ViewProps {
   session: DriverSession;
@@ -16,13 +19,18 @@ interface ViewProps {
 export default function DriverApp({ options }: { options?: SessionOptions }) {
   const { driverId = "" } = useParams();
   const { session, state } = useDriverSession(driverId, options);
+  const showConnection = state.driver !== null && state.connection !== "replaced";
   return (
     <main className="driver">
       <header>
-        <h1>
-          {state.driver?.name ?? "Driver"} <span>{driverId}</span>
-        </h1>
-        {state.driver && state.connection !== "replaced" && <ConnectionBar state={state} />}
+        <div className="top-bar">
+          <h1>
+            {state.driver?.name ?? "Driver"} <span>{driverId}</span>
+          </h1>
+          {showConnection && <OnlineMark state={state} />}
+        </div>
+        {showConnection && <ConnectionBand state={state} />}
+        <ConnectionMessage connection={state.connection} />
       </header>
       <Notices session={session} state={state} />
       <Content session={session} state={state} />
@@ -31,13 +39,18 @@ export default function DriverApp({ options }: { options?: SessionOptions }) {
 }
 
 function Notices({ session, state }: ViewProps) {
-  return state.notices.map((notice) => (
-    <div key={notice.id} className={`notice notice-${notice.kind}`} role={notice.kind === "error" ? "alert" : "status"}>
-      <p>{notice.text}</p>
-      <button type="button" onClick={() => session.dismissNotice(notice.id)}>
-        Close
-      </button>
-    </div>
+  // The stone has the same words as its title then.
+  const isOnStone = (text: string) => state.connection === "replaced" && text === REPLACED_TEXT;
+  const notices = state.notices.filter(({ text }) => !isOnStone(text));
+  return notices.map(({ id, kind, text }) => (
+    <Notice
+      key={id}
+      kind={kind}
+      role={kind === "error" ? "alert" : "status"}
+      action={{ label: "Close", onPress: () => session.dismissNotice(id) }}
+    >
+      {text}
+    </Notice>
   ));
 }
 
@@ -60,12 +73,14 @@ function Content({ session, state }: ViewProps) {
   if (!state.driver) {
     if (state.connection === "loading") return <Message title="Loading…">Looking up the driver.</Message>;
     return (
-      <Message title="Cannot reach the server">
-        The page keeps trying by itself.
-        <button type="button" className="btn btn-dark btn-wide" onClick={session.reconnectNow}>
-          Try now
-        </button>
-      </Message>
+      <>
+        <Message title="Cannot reach the server">The page keeps trying by itself.</Message>
+        <div className="dock">
+          <button type="button" className="btn btn-main" onClick={session.reconnectNow}>
+            Try now
+          </button>
+        </div>
+      </>
     );
   }
   if (state.control === "none" || state.control === "requested") {
@@ -74,30 +89,32 @@ function Content({ session, state }: ViewProps) {
   return <Driving session={session} state={state} />;
 }
 
-function Message({ title, children }: { title: string; children: React.ReactNode }) {
+function Message({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <section className="card">
-      <h2>{title}</h2>
-      <div>{children}</div>
-    </section>
+    <Stone cap="plain" title={title}>
+      <p>{children}</p>
+    </Stone>
   );
 }
 
 function Driving({ session, state }: ViewProps) {
   const { work } = state;
-  const canRelease = work.phase === "idle" && state.connection === "online" && state.control === "held";
   return (
     <>
       {!state.has_position && (
-        <p className="problem" role="alert">
+        <Notice kind="error" role="alert">
           The server has no position for this driver yet, so no GPS is sent.
-        </p>
+        </Notice>
       )}
-      {state.paused && <p className="paused">The simulation is paused, so your vehicle stands still.</p>}
+      {state.paused && (
+        <Notice kind="info" role="status">
+          The simulation is paused, so your vehicle stands still.
+        </Notice>
+      )}
       {work.phase === "idle" && (
-        <Message title="Waiting for an order">
-          {state.has_position && "You are sending GPS from this tab. "}New orders appear here.
-        </Message>
+        <Stone cap="free" title="Waiting for an order">
+          <p>{state.has_position && "You are sending GPS from this tab. "}New orders appear here.</p>
+        </Stone>
       )}
       {work.phase === "offered" && (
         <OfferCard
@@ -119,17 +136,26 @@ function Driving({ session, state }: ViewProps) {
           onDelivered={() => void session.delivered()}
         />
       )}
-      <VoiceNote onSend={(text) => session.sendVoiceNote(text)} />
-      <section className="release">
-        <button type="button" className="btn btn-plain btn-wide" disabled={!canRelease} onClick={() => session.release()}>
-          {state.control === "releasing" ? "Releasing…" : "Give back to the simulator"}
-        </button>
-        {!canRelease && state.control === "held" && (
-          <p className="hint">
-            {work.phase === "idle" ? "You can do this when you are online." : "Finish or reject the order first."}
-          </p>
-        )}
-      </section>
+      <ReportProblem hidden={work.phase === "offered"} onSend={(text) => session.sendVoiceNote(text)} />
+      {(work.phase === "idle" || state.control === "releasing") && <Release session={session} state={state} />}
     </>
+  );
+}
+
+function Release({ session, state }: ViewProps) {
+  const releasing = state.control === "releasing";
+  const online = state.connection === "online";
+  return (
+    <div className="page-actions">
+      <button
+        type="button"
+        className="btn btn-outlined"
+        disabled={releasing || !online}
+        onClick={() => session.release()}
+      >
+        {releasing ? "Releasing…" : "Give back to the simulator"}
+      </button>
+      {!releasing && !online && <p className="hint">You can do this when you are online.</p>}
+    </div>
   );
 }

@@ -1,146 +1,173 @@
 .dispatcher {
-  --ink: #17242b;
-  --muted: #56666f;
-  --line: #d5dcdf;
-  --surface: #ffffff;
-  --alert: #b3261e;
   position: fixed;
   inset: 0;
   display: grid;
-  grid-template: 52px minmax(0, 1fr) / 264px minmax(0, 1fr);
+  grid-template: 48px minmax(0, 1fr) / 320px minmax(0, 1fr);
   color: var(--ink);
-  background: var(--surface);
-  font: 14px/1.45 "Segoe UI", system-ui, sans-serif;
+  background: var(--white);
+  font: 15px/20px var(--font);
   font-variant-numeric: tabular-nums;
 }
-.dispatcher :is(h1, h2, p, ul, dl, dd) {
+.dispatcher :is(h1, h2, p, dl, dd) {
   margin: 0;
   padding: 0;
+}
+.dispatcher :is(h1, h2) {
+  font-size: 15px;
+  font-weight: 600;
+}
+.dispatcher .btn {
+  height: 32px;
+  padding: 0 var(--space-3);
+  font-weight: 600;
+}
+.dispatcher .hint {
+  color: var(--slate);
+  font-size: 13px;
+  line-height: 18px;
 }
 
 .dispatcher header {
   grid-column: 1 / -1;
   display: flex;
-  align-items: center;
-  gap: 32px;
-  padding: 0 20px;
-  color: #ffffff;
-  background: var(--ink);
+  align-items: baseline;
+  box-sizing: border-box;
+  padding: 11px var(--space-4) 0 0;
+  border-bottom: var(--rule);
+  white-space: nowrap;
 }
 .dispatcher h1 {
-  font-size: 16px;
+  box-sizing: border-box;
+  flex: none;
+  width: 320px;
+  padding-left: var(--space-4);
+}
+.dispatcher .sentence,
+.dispatcher .clock time {
+  font-size: 20px;
   font-weight: 600;
+  line-height: 24px;
+}
+.dispatcher .sentence {
+  padding-left: var(--space-4);
+}
+.dispatcher .figure small {
+  font: inherit;
 }
 .dispatcher .clock {
   margin-left: auto;
-  color: #c3cfd4;
 }
 .dispatcher .clock time {
-  margin: 0 6px;
-  color: #ffffff;
-  font-size: 18px;
-  font-weight: 600;
+  margin: 0 var(--space-1);
 }
 .dispatcher .clock span {
   display: inline-block;
-  min-width: 72px;
-  margin-left: 14px;
+  min-width: 76px;
+  margin-left: var(--space-3);
 }
 .dispatcher .connection {
+  display: flex;
+  gap: var(--space-2);
+  align-items: baseline;
+  justify-content: flex-end;
+  box-sizing: border-box;
   min-width: 116px;
+  margin-left: var(--space-6);
+  padding: var(--space-1) 0;
+  border-radius: var(--corner);
   font-weight: 600;
 }
-.dispatcher .connection::before {
-  content: "";
-  display: inline-block;
-  width: 9px;
-  height: 9px;
-  margin-right: 8px;
-  border-radius: 50%;
-  background: #f2b84b;
+.dispatcher .connection .road-line {
+  align-self: center;
 }
-.dispatcher .connection.live::before {
-  background: #4fd1a5;
+.dispatcher .connection.reconnecting {
+  padding-inline: var(--space-2);
+  background: var(--ink);
+  color: var(--white);
 }
 
 .dispatcher aside {
   overflow-y: auto;
-  border-right: 1px solid var(--line);
+  padding: 0 var(--space-4);
+  border-right: var(--rule);
 }
 .dispatcher aside section {
-  padding: 18px 20px;
-  border-bottom: 1px solid var(--line);
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-4) 0;
 }
-.dispatcher h2 {
-  margin-bottom: 6px;
-  font-size: 14px;
+.dispatcher aside section + section {
+  border-top: var(--rule);
+}
+.dispatcher table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+.dispatcher :is(th, td) {
+  height: 32px;
+  padding: 0;
+  text-align: right;
   font-weight: 600;
 }
-.dispatcher .hint {
-  color: var(--muted);
-  font-size: 13px;
-}
-.dispatcher .figure {
-  font-size: 30px;
-  font-weight: 600;
-  line-height: 1.2;
-}
-.dispatcher .figure small {
-  color: var(--muted);
-  font-size: 14px;
+.dispatcher td.zero {
+  color: var(--slate);
   font-weight: 400;
 }
-.dispatcher .legend {
-  margin: 10px 0;
-  list-style: none;
+.dispatcher tbody tr {
+  border-top: var(--rule);
 }
-.dispatcher .legend li {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 4px 0;
+.dispatcher tfoot tr {
+  border-top: var(--edge);
 }
-.dispatcher .legend b {
-  margin-left: auto;
-  font-weight: 600;
+.dispatcher th[scope="row"] {
+  text-align: left;
 }
-.dispatcher .legend i {
-  flex: none;
-  width: 12px;
-  height: 12px;
-  border-radius: 50%;
+.dispatcher tbody th {
+  font-weight: 400;
 }
-.dispatcher .offline-dots {
-  display: flex;
+.dispatcher thead :is(th, td) {
+  height: auto;
+  padding-bottom: var(--space-1);
+  font-size: 13px;
+  line-height: 18px;
 }
-.dispatcher .offline-dots i + i {
-  margin-left: -5px;
+.dispatcher thead :nth-child(2),
+.dispatcher thead :nth-child(4) {
+  width: 46px;
+}
+.dispatcher thead :nth-child(3) {
+  width: 54px;
+}
+.dispatcher thead :nth-child(5) {
+  width: 50px;
+}
+.dispatcher thead svg {
+  display: block;
+  margin: 0 0 2px auto;
 }
 .dispatcher .latency {
   display: flex;
-  gap: 28px;
-  margin-bottom: 6px;
+  gap: var(--space-2);
+  align-items: baseline;
 }
 .dispatcher .latency dt {
-  color: var(--muted);
+  font-size: 13px;
 }
 .dispatcher .latency dd {
-  font-size: 22px;
+  margin-right: var(--space-4);
   font-weight: 600;
-  line-height: 1.25;
 }
 .dispatcher .latency .over-target,
-.dispatcher aside [role="alert"] p {
-  color: var(--alert);
-}
-.dispatcher aside [role="alert"] button {
-  margin-top: 8px;
+.dispatcher .hint strong {
+  color: var(--ink);
+  font-weight: 700;
 }
 
 .dispatcher main {
   position: relative;
   overflow: hidden;
-  background: #eceeed;
+  background: var(--land);
 }
 .dispatcher .map-canvas {
   width: 100%;
@@ -151,46 +178,105 @@
   inset: 40% 0 auto;
   text-align: center;
 }
-.dispatcher .notice {
-  position: absolute;
-  left: 14px;
-  z-index: 2;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 10px;
-  max-width: 300px;
-  padding: 9px 14px;
-  border: 1px solid var(--line);
-  border-left: 4px solid #e08600;
-  border-radius: 4px;
-  background: var(--surface);
-}
+/* Both notices are over the sea when the page opens, so they cover no zone and no driver. */
 .dispatcher .notice-top {
-  top: 14px;
+  position: absolute;
+  top: 12px;
+  right: 56px;
+  z-index: 3;
+  max-width: 312px;
 }
 .dispatcher .notice-bottom {
-  bottom: 40px;
+  position: absolute;
+  right: 12px;
+  bottom: 52px;
+  z-index: 3;
+  max-width: 340px;
 }
-.dispatcher .notice button,
-.dispatcher aside button {
-  padding: 5px 12px;
-  border: 1px solid var(--ink);
-  border-radius: 4px;
-  color: var(--ink);
-  background: var(--surface);
-  font: inherit;
-  font-weight: 600;
-  cursor: pointer;
-}
-.dispatcher .notice button:focus-visible,
-.dispatcher aside button:focus-visible {
-  outline: 3px solid #2f5bd8;
-  outline-offset: 2px;
-}
-.dispatcher .zone-label {
-  padding: 0 6px;
-  font: 600 13px/1.2 "Segoe UI", system-ui, sans-serif;
-  text-shadow: 0 0 3px #ffffff, 0 0 3px #ffffff, 0 0 3px #ffffff;
+
+.dispatcher .zone-boards {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  overflow: hidden;
   pointer-events: none;
+}
+.dispatcher .zone-board {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: flex;
+  gap: var(--space-4);
+  justify-content: space-between;
+  padding: var(--space-1) var(--space-2);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* MapLibre's own controls. The selectors are long to win over its style sheet, which loads later. */
+.dispatcher .maplibregl-map {
+  font: inherit;
+}
+.dispatcher div.maplibregl-ctrl-group:not(:empty) {
+  overflow: hidden;
+  border: 1px solid var(--ink);
+  border-radius: var(--corner);
+  background: var(--white);
+  box-shadow: none;
+}
+.dispatcher .maplibregl-ctrl-group button {
+  width: 32px;
+  height: 32px;
+}
+.dispatcher .maplibregl-ctrl-group button + button {
+  border-top: 1px solid var(--ink);
+}
+.dispatcher .maplibregl-ctrl-group button:not(:disabled):hover {
+  background: var(--rest);
+}
+.dispatcher .maplibregl-ctrl-group button:not(:disabled):active {
+  background: var(--road-small);
+}
+/* Inside, because the group and the map cut off what is outside them. */
+.dispatcher .maplibregl-canvas:focus-visible,
+.dispatcher .maplibregl-ctrl-group button:focus:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: -3px;
+  box-shadow: none;
+}
+.dispatcher .maplibregl-ctrl.maplibregl-ctrl-attrib {
+  margin: 0 12px 12px;
+  padding: 2px var(--space-2);
+  border: 1px solid var(--ink);
+  border-radius: var(--corner);
+  background: var(--white);
+  font-size: 13px;
+  line-height: 18px;
+}
+.dispatcher .maplibregl-ctrl-attrib a {
+  color: var(--ink);
+}
+.dispatcher .maplibregl-ctrl-attrib a:focus-visible {
+  outline: 3px solid var(--ink);
+}
+/* A kerb of five bands. MapLibre sets the width to the distance it writes. */
+.dispatcher div.maplibregl-ctrl-scale {
+  box-sizing: border-box;
+  margin: 0 0 12px 12px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 18px;
+  white-space: nowrap;
+}
+.dispatcher .maplibregl-ctrl-scale::after {
+  content: "";
+  display: block;
+  box-sizing: border-box;
+  height: 8px;
+  border: 1px solid var(--ink);
+  background: repeating-linear-gradient(90deg, var(--ink) 0 20%, var(--white) 20% 40%) border-box;
 }

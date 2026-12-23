@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import type { DispatchMessage } from "../contract";
 import { DispatchSocket, type ConnectionStatus } from "./dispatchSocket";
-import { Fleet, type FleetCounts } from "./fleet";
+import { Fleet, type DriverPlace, type FleetCounts } from "./fleet";
 import { LatencyHistogram, RollingLatency, type LatencyStats } from "./latency";
 import { isStopped, simNowMs } from "./simClock";
 
@@ -12,6 +12,7 @@ export interface FeedView {
   status: ConnectionStatus;
   hasSnapshot: boolean;
   counts: FleetCounts;
+  drivers: DriverPlace[];
   latency: LatencyStats;
   clock: { simMs: number; speed: number; paused: boolean; stopped: boolean } | null;
   serverError: string | null;
@@ -52,6 +53,7 @@ class DispatchFeed {
       status: this.status,
       hasSnapshot: this.fleet.hasSnapshot,
       counts: this.fleet.counts(now),
+      drivers: this.fleet.places(now),
       latency: this.rolling.stats(now),
       clock: clock && {
         simMs: simNowMs(clock, now),

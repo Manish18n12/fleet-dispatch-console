@@ -44,6 +44,7 @@ If two of these disagree, stop, tell Manish, and fix the lower one.
 ## Git
 - Work on a branch per part (for example `phase-1/ingest-and-map`), open a pull request, then merge. Never push straight to `main`.
 - Commit after every working step with a clear message. Only the lead session commits.
+- Push after every commit (`git push`), always to the working branch. Never push to `main`: it changes only through a merged pull request.
 - Update `PROGRESS.md` in the same commit.
 
 ## Prompts (required for submission)

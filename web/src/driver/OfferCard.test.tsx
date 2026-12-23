@@ -12,6 +12,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.useRealTimers();
+  vi.unstubAllGlobals();
 });
 
 it("counts down from the server's expires_at and removes the buttons at zero", () => {
@@ -26,4 +27,15 @@ it("counts down from the server's expires_at and removes the buttons at zero", (
   act(() => void vi.advanceTimersByTime(12_000));
   expect(screen.queryAllByRole("button")).toEqual([]);
   expect(screen.getByText("Time is up")).toBeTruthy();
+});
+
+it.each([
+  ["with every refresh", false, "translateX(-2%)"],
+  ["once a second with reduced motion", true, "translateX(0%)"],
+])("moves the kerb %s", (_, matches, transform) => {
+  vi.stubGlobal("matchMedia", () => ({ matches }));
+  const props = { job, pickupDistanceM: null, offline: false, onAccept: vi.fn(), onReject: vi.fn() };
+  const { container } = render(<OfferCard {...props} expiresAt="2026-12-23T04:00:30Z" />);
+  act(() => void vi.advanceTimersByTime(600));
+  expect(container.querySelector<HTMLElement>(".kerb div")!.style.transform).toBe(transform);
 });
