@@ -43,6 +43,9 @@ class DryRunBackend:
         messages, self._inbox = self._inbox, []
         return messages
 
+    async def wait_for_clock(self, sim_now: str) -> None:
+        """Nothing to wait for: send_ws has saved it."""
+
     def _emit(self, channel: str, **fields: object) -> None:
         self._lines += 1
         line = {"n": self._lines, "tick": self._tick, "channel": channel, **fields}

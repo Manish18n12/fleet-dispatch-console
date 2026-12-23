@@ -576,7 +576,10 @@ Both runs use exactly the same rules; only `dispatch` differs:
 - Waiting orders are served oldest first (§6.1).
 - `lockstep: true`: the simulator sends `clock` with `paused: true`, waits for **every** backend reply
   (suggestions, assign, accept, pickup, deliver), then `paused: false` and the next tick.
-  So a slow LLM never costs simulated time.
+  So a slow LLM never costs simulated time. Each tick also waits until `/health` shows its `sim_now`: the socket is read
+  in order, so then the GPS of the last tick is saved too. With `--fast` the next tick follows at once.
+- If the AI does not answer, the simulator asks again (3 times in all) before it takes the rule's driver.
+- In the AI run the simulator also asks for the rule's suggestion at the same moment, only to write down who was nearest.
 - `total_km` = sum of the **road-route lengths** of every leg driven (to pickup, then to dropoff),
   from the road graph, not from noisy GPS. The same number is sent as `distance_m` on deliver.
 
@@ -626,10 +629,17 @@ so an ETA matches when the simulated driver really arrives. Nobody hard-codes sp
   "runs": {
     "rule": { "on_time": 31, "late": 9, "on_time_pct": 77.5, "total_km": 182.4, "avg_late_min": 6.1,
               "run_at": "…", "problems": [],        // anything here means: not a fair run
-              "total_late_min": 54.9, "offers_expired": 0, "not_delivered": 0, "decisions": [ {"ref", "order_id", "driver_id", "source", "model"} ],
+              "total_late_min": 54.9, "offers_expired": 0, "not_delivered": 0, "with_a_choice": 11,   // decisions with 2 or more free drivers
+              "not_nearest": 0, "ai_warnings": [],  // from the server log, only what the AI services say
+              "decisions": [ {"ref", "order_id", "driver_id", "source", "model", "free_drivers", "not_nearest",
+                              "chosen", "nearest"} ],   // both: driver_id, eta_to_pickup_min, distance_to_pickup_m, deadline_slack_min, reason
               "orders": [ {"ref", "order_id", "driver_id", "late_min", "km", "delivered"} ] },
     "ai":   { "on_time": …,  "late": …, "on_time_pct": …,    "total_km": …,     "avg_late_min": …, "fallback_decisions": 0 } },   // rank-1 choices of the ai run that the rule made, because the AI failed
   "why": "…" }
+
+// compare_<N>_drivers.json: the same, with N drivers. choose_drivers.json: how N was found, with the rule only
+{ "run_at": "…", "scenario": "…", "dispatch": "rule", "chosen_drivers": 20,
+  "steps": [ {"drivers", "with_a_choice", "on_time", "late", "total_km", "avg_late_min", "problems"} ] }
 
 // offline.json: driver and dispatcher without a connection, in a real browser
 { "run_at": "…", "driver": {"offline_s", "items", "gps_points", "sent_again", "lost"},

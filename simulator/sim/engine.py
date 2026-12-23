@@ -19,6 +19,8 @@ from sim.roadgraph import RoadNetwork
 from sim.scenario import ZONES, OrderSpec, Scenario
 
 ZONE_ORDER = tuple(ZONES)
+AI_TRIES = 3  # in lockstep, before the rule may choose instead of an AI that did not answer
+AI_RETRY_S = 5.0
 
 
 @dataclass
@@ -30,7 +32,7 @@ class OrderState:
     order_id: str | None = None
     driver_id: str | None = None
     distance_m: float | None = None
-    ranked_by: dict | None = None  # who chose the driver: {"source", "model"} from the suggestions reply
+    decision: dict | None = None  # who chose the driver, and what there was to choose from
 
 
 class Simulation:
@@ -126,6 +128,8 @@ class Simulation:
         self.apply_messages(self.backend.poll_messages(), now_s)
         if self.sc.lockstep:
             await self._send_clock(tick, paused=True)  # a slow backend call never costs simulated time
+            # The socket is read in order: when this clock is saved, the GPS of the last tick is saved too.
+            await self.backend.wait_for_clock(sim_ts)
         await self._create_due_orders(now_s)
         await self._dispatch_orders(now_s)
         await self._answer_due_offers(now_s, sim_ts)
@@ -267,11 +271,12 @@ class Simulation:
         mode = self.sc.dispatch
         while (state := self._oldest_waiting()) is not None and any(d.is_free for d in self.drivers.values()):
             try:
-                reply = await self.backend.suggestions(state.order_id, mode)
-                suggestions = reply.get("suggestions") or []
-                if not suggestions:
+                free = sum(d.is_free for d in self.drivers.values())
+                reply = await self._ask_for_drivers(state.order_id, mode)
+                if not reply.get("suggestions"):
                     return
-                chosen = suggestions[0]["driver_id"]
+                nearest = reply if mode == "rule" else await self.backend.suggestions(state.order_id, "rule")
+                chosen = reply["suggestions"][0]["driver_id"]
                 await self.backend.assign(state.order_id, chosen, mode)
             except BackendUnavailable as exc:
                 log(f"Dispatch paused ({exc}).")
@@ -280,7 +285,7 @@ class Simulation:
                 log(f"Dispatch of {state.spec.ref} did not go through, will retry: {exc}")
                 return
             state.status, state.driver_id = "assigned", chosen
-            state.ranked_by = {"source": reply.get("source"), "model": reply.get("model")}
+            state.decision = _decision(reply, nearest, free)
             # The same offer also arrives on the socket; receive_offer ignores the second copy.
             self._on_offer({"order_id": state.order_id, "driver_id": chosen, "pickup": _latlng(state.pickup),
                             "dropoff": _latlng(state.dropoff)}, now_s)
@@ -290,6 +295,16 @@ class Simulation:
                 await self._answer_due_offers(math.inf, self._iso(now_s))
                 if state.status == "waiting":
                     return  # rejected: try again on the next tick, or this loop could ask the same driver for ever
+
+    async def _ask_for_drivers(self, order_id: str, mode: str) -> dict:
+        """In the comparison one slow minute of the AI service must not turn into a choice of the rule."""
+        for _ in range(AI_TRIES - 1 if self.sc.lockstep else 0):
+            reply = await self.backend.suggestions(order_id, mode)
+            if reply.get("source") != "rule_fallback":
+                return reply
+            log(f"The AI did not answer for {order_id}. Asking again.")
+            await asyncio.sleep(AI_RETRY_S)
+        return await self.backend.suggestions(order_id, mode)
 
     # --- driver actions ----------------------------------------------------------------------
 
@@ -414,13 +429,28 @@ class Simulation:
             "total_km": round(sum(s.distance_m or 0 for s in delivered) / 1000, 3),
             "delivered": [{"ref": s.spec.ref, "order_id": s.order_id, "driver_id": s.driver_id, "distance_m": s.distance_m}
                           for s in delivered],
-            "decisions": [{"ref": s.spec.ref, "order_id": s.order_id, "driver_id": s.driver_id, **s.ranked_by}
-                          for s in self.orders if s.ranked_by],
+            "decisions": [{"ref": s.spec.ref, "order_id": s.order_id, "driver_id": s.driver_id, **s.decision}
+                          for s in self.orders if s.decision],
         }
 
 
 def _p95(values: Iterable[float]) -> float:
     return round(ordered[int(len(ordered) * 0.95)], 1) if (ordered := sorted(values)) else 0.0
+
+
+def _decision(reply: dict, nearest: dict, free_drivers: int) -> dict:
+    """`nearest` is what the rule says at the same moment, so the two can be compared order by order."""
+    ours, rules = reply["suggestions"][0], nearest["suggestions"][0]
+    return {
+        "source": reply.get("source"), "model": reply.get("model"), "free_drivers": free_drivers,
+        "not_nearest": ours["driver_id"] != rules["driver_id"],
+        "chosen": _short(ours), "nearest": _short(rules),
+    }
+
+
+def _short(suggestion: dict) -> dict:
+    keep = ("driver_id", "eta_to_pickup_min", "distance_to_pickup_m", "deadline_slack_min", "reason")
+    return {key: suggestion.get(key) for key in keep}
 
 
 def _reply_was_lost(exc: BackendError | BackendUnavailable) -> bool:

@@ -14,8 +14,10 @@ def order(number, delivered, deadline="2026-12-23T10:00:00+05:30"):
 def test_score_counts_on_time_late_and_undelivered_orders():
     summary = {
         "sim_end": "2026-12-23T10:30:00+05:30", "total_km": 4.5, "offers_expired": 0,
-        "decisions": [{"ref": "a", "order_id": "O00001", "driver_id": "D0001", "source": "llm", "model": "m"},
-                      {"ref": "b", "order_id": "O00002", "driver_id": "D0001", "source": "rule_fallback", "model": None}],
+        "decisions": [{"ref": "a", "order_id": "O00001", "driver_id": "D0001", "source": "llm", "model": "m",
+                       "free_drivers": 3, "not_nearest": True},
+                      {"ref": "b", "order_id": "O00002", "driver_id": "D0001", "source": "rule_fallback", "model": None,
+                       "free_drivers": 1, "not_nearest": False}],
     }
     orders = [
         order(2, "2026-12-23T04:40:00+00:00"),  # 10:10 in Chennai: 10 minutes late, written in another time zone
@@ -25,7 +27,7 @@ def test_score_counts_on_time_late_and_undelivered_orders():
     result = score(summary, orders)
     assert (result["on_time"], result["late"], result["not_delivered"]) == (1, 2, 1)
     assert (result["avg_late_min"], result["total_late_min"], result["on_time_pct"]) == (20.0, 40.0, 33.3)
-    assert result["fallback_decisions"] == 1
+    assert (result["fallback_decisions"], result["with_a_choice"], result["not_nearest"]) == (1, 1, 1)
     assert [row["ref"] for row in result["orders"]] == ["a", "b", None]
 
 

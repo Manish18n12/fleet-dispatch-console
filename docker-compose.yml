@@ -28,6 +28,7 @@ services:
       GROQ_MODEL: ${GROQ_MODEL:-openai/gpt-oss-120b}
       LLM_PROVIDERS: ${LLM_PROVIDERS:-groq,gemini}
       LLM_MAX_WAIT_S: ${LLM_MAX_WAIT_S:-3}
+      LLM_TIMEOUT_S: ${LLM_TIMEOUT_S:-8}
       LLM_TOTAL_TIMEOUT_S: ${LLM_TOTAL_TIMEOUT_S:-25}
     volumes:
       - llmcache:/llm-cache          # AI replies are kept, so a repeated run costs no quota
