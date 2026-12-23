@@ -230,3 +230,13 @@ async def test_rule_sentences_about_one_order_or_driver_pass_the_guard(pool, fak
     await fleet.order(status, driver_id, eta_min=75)
     for question in ("where is O00001", "D0003 and O00001", "D0003, D0004 and D0999", "O00009"):
         assert (await answer_question(pool, fake.client({}), question)).source == "rule_fallback"
+
+
+@pytest.mark.asyncio
+async def test_a_waiting_order_past_its_deadline_is_at_risk_without_an_eta(pool, fleet):
+    late, _in_time = await fleet.order(deadline_min=10), await fleet.order(deadline_min=60)
+    await pool.execute("UPDATE sim_clock SET sim_now = sim_now + interval '18 minutes'")
+    result = await run(pool, "orders_at_risk")
+    assert [(o["order_id"], o["driver_id"], o["eta"], o["late_by_min"]) for o in result["orders"]] == [(late, None, None, 8.0)]
+    [north] = await run(pool, "zone_summary", zone_id="Z-NORTH")
+    assert north["orders"]["at_risk"] == 1
