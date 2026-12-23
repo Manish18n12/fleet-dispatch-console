@@ -163,6 +163,7 @@ def test_a_number_that_is_only_a_count_does_not_pass_as_a_driver(answer):
         ([SUMMARY], "North Zone: 24 drivers, 22 online. Orders: 3 waiting, 12 active."),
         ([SUMMARY], "Free drivers: 9. Busy drivers: 12."),
         ([ONE_DRIVER], "It is 14:00 and D0007 has no active order."),
+        ([DRIVERS], "D0007 is busy. He has order O00012."),  # the first real run was refused because of "He"
         ([ZONE_LIST], "There are two zones: North Zone (Z-NORTH) and OMR Zone (Z-OMR)."),
         ([NOT_FOUND], "That driver was not found."),
         ([NOT_FOUND], "Sorry, I couldn't find that order."),

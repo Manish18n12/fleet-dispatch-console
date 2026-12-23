@@ -4,6 +4,8 @@ import itertools
 import math
 import random
 import time
+from collections import deque
+from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import timedelta
 
@@ -46,6 +48,11 @@ class Simulation:
         self._by_id: dict[str, OrderState] = {}
         self._tasks: set[asyncio.Task] = set()
         self._dispatching = False
+        # For the scale test. A tick has 1000 ms. move_ms is this program's own work; tick_ms also holds the
+        # waiting for a backend that reads too slowly.
+        self.points_sent = 0
+        self.move_ms: deque[float] = deque(maxlen=5000)
+        self.tick_ms: deque[float] = deque(maxlen=5000)
 
     # --- setup ------------------------------------------------------------------------------
 
@@ -92,7 +99,9 @@ class Simulation:
         try:
             for tick in itertools.count() if self.keep_running else range(self.total_ticks):
                 await self._hold_while_paused(tick)
+                started = time.monotonic()
                 await self.step(tick)
+                self.tick_ms.append((time.monotonic() - started) * 1000)
                 ticks_run = tick + 1
                 if self._all_orders_resolved():
                     break
@@ -119,10 +128,13 @@ class Simulation:
         await self._create_due_orders(now_s)
         await self._dispatch_orders(now_s)
         await self._answer_due_offers(now_s, sim_ts)
+        started = time.monotonic()
         points = await self._move_drivers(tick, sim_ts)
+        self.move_ms.append((time.monotonic() - started) * 1000)
         await self._finish_tasks_if_lockstep()
         await self._send_clock(tick, paused=False)
         if points:
+            self.points_sent += len(points)
             await self.backend.send_ws({"type": "gps_batch", "sim_ts": sim_ts, "sent_at": 0, "points": points})
 
     def _iso(self, now_s: float) -> str:
@@ -388,6 +400,7 @@ class Simulation:
         return {
             "scenario": self.sc.name, "seed": self.sc.seed, "dispatch": self.sc.dispatch,
             "drivers": len(self.drivers), "ticks": ticks_run, "sim_end": self._iso(max(ticks_run - 1, 0) * self.sc.speed),
+            "points_sent": self.points_sent, "move_ms_p95": _p95(self.move_ms), "tick_ms_p95": _p95(self.tick_ms),
             "orders_total": len(self.orders), "orders_delivered": len(delivered),
             "orders_not_delivered": [{"ref": s.spec.ref, "status": s.status} for s in self.orders if s.status != "delivered"],
             "total_km": round(sum(s.distance_m or 0 for s in delivered) / 1000, 3),
@@ -396,6 +409,10 @@ class Simulation:
             "decisions": [{"ref": s.spec.ref, "order_id": s.order_id, "driver_id": s.driver_id, **s.ranked_by}
                           for s in self.orders if s.ranked_by],
         }
+
+
+def _p95(values: Iterable[float]) -> float:
+    return round(ordered[int(len(ordered) * 0.95)], 1) if (ordered := sorted(values)) else 0.0
 
 
 def _reply_was_lost(exc: BackendError | BackendUnavailable) -> bool:

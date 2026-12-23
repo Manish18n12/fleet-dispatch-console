@@ -10,13 +10,17 @@ import asyncpg
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
-from app.api import admin, drivers, orders, zones
+from app.api import admin, ai, drivers, orders, zones
 from app.background import repeat
 from app.db.migrate import apply_migrations
 from app.db.pool import create_pool
 from app.db.seed import seed_if_empty
 from app.errors import add_error_handlers
+from app.services.ai.client import LLMClient
+from app.services.ai.config import LLMSettings
 from app.services.assignment import expire_offers
+from app.services.incidents import Reported, finish_waiting_notes
+from app.services.load import LoadMeter
 from app.services.roads import Roads
 from app.timeutil import iso
 from app.ws import dispatch, driver, ingest
@@ -28,6 +32,7 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name
 log = logging.getLogger("app")
 
 EXPIRE_OFFERS_EVERY_S = 0.5
+FINISH_NOTES_EVERY_S = 1.0
 
 
 @asynccontextmanager
@@ -40,12 +45,16 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     hub = DispatchHub(pool)
     await hub.start()
     app.state.pool, app.state.hub, app.state.simulators = pool, hub, Simulators()
-    app.state.tabs = DriverTabs(pool)
+    app.state.tabs, app.state.load = DriverTabs(pool), LoadMeter()
     app.state.roads = await asyncio.to_thread(Roads.load)
+    app.state.llm = llm = LLMClient(LLMSettings.from_env())
     offer_timer = asyncio.create_task(repeat(EXPIRE_OFFERS_EVERY_S, _end_expired_offers))
+    note_worker = asyncio.create_task(repeat(FINISH_NOTES_EVERY_S, _finish_notes))
     yield
     offer_timer.cancel()
-    await asyncio.gather(offer_timer, return_exceptions=True)
+    note_worker.cancel()
+    await asyncio.gather(offer_timer, note_worker, return_exceptions=True)
+    await llm.aclose()
     await hub.stop()
     await pool.close()
 
@@ -58,9 +67,19 @@ async def _end_expired_offers() -> None:
         await app.state.simulators.send_offer_expired(offer)
 
 
+async def _finish_notes() -> None:
+    """Notes from driver pages become incidents here, because the AI is too slow to wait for on their socket."""
+    await finish_waiting_notes(app.state.pool, app.state.llm, _tell_drivers)
+
+
+def _tell_drivers(reported: Reported) -> None:
+    for order in reported.orders:
+        app.state.tabs.send_order(order["driver_id"], order)
+
+
 app = FastAPI(title="Fleet Dispatch Console", lifespan=lifespan)
 add_error_handlers(app)
-for module in (zones, admin, drivers, orders, ingest, dispatch, driver):
+for module in (zones, admin, drivers, orders, ai, ingest, dispatch, driver):
     app.include_router(module.router)
 
 

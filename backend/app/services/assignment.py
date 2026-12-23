@@ -155,7 +155,10 @@ async def lock_driver(conn: asyncpg.Connection, driver_id: str) -> str:
 async def _give_back(conn: asyncpg.Connection, order_id: str, driver_id: str, event_type: str) -> dict[str, Any]:
     """After a no or no answer: the driver is free again and the order waits for another one."""
     await conn.execute("UPDATE drivers SET status = 'free' WHERE id = $1", driver_id)
-    await conn.execute("UPDATE orders SET status = 'created', driver_id = NULL, eta = NULL WHERE id = $1", order_id)
+    # The delay belonged to this driver's way there, not to the next driver's.
+    await conn.execute(
+        "UPDATE orders SET status = 'created', driver_id = NULL, eta = NULL, delay_min = 0 WHERE id = $1", order_id
+    )
     order = await read_order(conn, order_id)
     await record_event(conn, event_type, {**order, "previous_driver_id": driver_id})
     return order

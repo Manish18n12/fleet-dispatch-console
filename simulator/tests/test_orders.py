@@ -190,3 +190,10 @@ def test_the_summary_says_who_ranked_the_driver_of_every_order(net):
     done = summary["delivered"][0]
     assert summary["decisions"] == [
         {"ref": "t-01", "order_id": done["order_id"], "driver_id": done["driver_id"], "source": "rule", "model": None}]
+
+
+def test_the_summary_counts_the_points_that_were_sent(net):
+    scenario = make_scenario(duration_min=5, noise={"drop_rate": 0.2, "bad_reading_rate": 0, "bad_reading_m": [20, 80]})
+    sim, out = new_sim(net, scenario)
+    summary = asyncio.run(sim.run())
+    assert summary["points_sent"] == sum(len(batch["points"]) for batch in gps_batches(lines(out))) > 0

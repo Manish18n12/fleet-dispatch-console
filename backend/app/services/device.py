@@ -11,12 +11,15 @@ from app.errors import Refused
 from app.schemas import DeliveredItem, GpsItem, QueuedItem, StepItem, VoiceNoteItem
 from app.services.assignment import accept_offer, lock_driver, reject_offer
 from app.services.events import record_event
-from app.services.gps import save_device_point
+from app.services.gps import check_not_in_future, save_device_point
 from app.services.orders import deliver, pick_up
 from app.services.roads import Roads
 from app.services.views import read_driver, read_order
 
 SET_ROUTE = "UPDATE drivers SET route = ST_SetSRID(ST_GeomFromGeoJSON($2), 4326)::geography WHERE id = $1"
+
+# Only saved here: the AI may need many seconds, and this driver's next message must not wait for it.
+SAVE_NOTE = "INSERT INTO voice_notes (driver_id, text, loc, sim_ts) SELECT id, $2, last_loc, $3 FROM drivers WHERE id = $1"
 
 
 @dataclass(frozen=True)
@@ -106,7 +109,9 @@ async def _do(
             order = await deliver(conn, item.order_id, driver_id, sim_ts, item.distance_m)
             await conn.execute("UPDATE drivers SET route = NULL WHERE id = $1", driver_id)
         case VoiceNoteItem():
-            raise Refused(501, "not_available", "Problem notes can't be handled yet. Call the dispatcher.")
+            await check_not_in_future(conn, sim_ts)
+            await conn.execute(SAVE_NOTE, driver_id, item.text, sim_ts)
+            return Outcome("applied")
         case None:
             raise Refused(422, "bad_item", "The server could not read this update.")
     return Outcome("applied", order=order)

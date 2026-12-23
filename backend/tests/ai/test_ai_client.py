@@ -181,3 +181,30 @@ async def test_json_schema_is_sent_as_strict_structured_output(fake, reply_with)
     reply = await fake.client().complete(ASK, json_schema={"type": "object"})
     assert json.loads(reply.text) == {"a": 1}
     assert fake.bodies()[0]["response_format"]["json_schema"]["strict"] is True
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [
+        (None, ["groq", "gemini"]),
+        ("", ["groq", "gemini"]),
+        (" , ", ["groq", "gemini"]),
+        ("groq", ["groq"]),
+        ("gemini, GROQ ,gemini", ["gemini", "groq"]),
+        ("groq,secret-pasted-key", ["groq"]),
+        ("secret-pasted-key", ["groq", "gemini"]),
+    ],
+)
+def test_llm_providers_picks_and_orders_the_providers(caplog, value, expected):
+    settings = LLMSettings.from_env(KEYS if value is None else KEYS | {"LLM_PROVIDERS": value})
+    assert [provider.name for provider in settings.providers] == expected
+    assert ("unknown name" in caplog.text) == ("secret" in (value or ""))
+    assert "secret" not in caplog.text and KEYS["GROQ_API_KEY"] not in caplog.text
+
+
+@pytest.mark.asyncio
+async def test_with_only_groq_allowed_gemini_never_answers(fake):
+    fake.script(httpx.Response(401))
+    with pytest.raises(LLMUnavailable):
+        await fake.client(KEYS | {"LLM_PROVIDERS": "groq"}).complete([{"role": "user", "content": "hi"}])
+    assert fake.hosts() == ["groq"]

@@ -201,7 +201,7 @@ Driver `status` moves: `free → offered` (assign) → `busy` (accept) → `free
 `offered → free` on reject or timeout. A driver carries one order at a time.
 
 Order `status` moves: `created → assigned → picked_up → delivered`.
-`assigned → created` (driver_id and eta cleared) on reject or timeout. `created → cancelled` by the dispatcher.
+`assigned → created` (driver_id, eta and delay_min cleared) on reject or timeout. `created → cancelled` by the dispatcher.
 Every other jump is refused with 409 and changes nothing. `assigned` covers "offered" and "accepted"; pickup needs an
 accepted order (driver `busy`), so a driver can't pick up an order before answering the offer.
 
@@ -245,6 +245,7 @@ It stays as it is on delivery, so it can be compared with `delivered_sim`.
 | GET | `/api/incidents` | – | `[Incident]` | |
 | POST | `/api/copilot` | `{"question"}` (1–500 chars) | `CopilotAnswer` (§2.3) | 422 |
 | POST | `/api/admin/reset` | `{"scenario", "seed", "start", "speed", "drivers": [{id, name, lat, lng}]}` | `{"ok": true, "run_id": "…"}` – clears orders, assignments, incidents, events and history; replaces drivers with the given list (all `free`, `controller = 'sim'`, `last_sim_ts` = `start`, `last_seen` null so offline, `last_seq` 0); sets `sim_clock` to `start`. **Every simulator run calls this first**, so old `sim_ts` values never block new points. Order and incident numbers start at 1 again (same run, same IDs); `event_id` keeps counting up, so a page never sees an old event number twice. Open dispatcher pages get a fresh `hello` + `snapshot`; open driver tabs get a fresh `hello` (§4.3). | 422 |
+| GET | `/api/admin/load` | – | `{points_received, points_moved, points_refused, batches, db_write_ms_p50, db_write_ms_p95}` since the last reset, for the scale test (§7) | |
 
 The driver page and the simulator call the **same service functions** for accept/reject/pickup/deliver.
 The simulator uses REST; the driver tab uses its WebSocket queue (§4.3).
@@ -298,6 +299,9 @@ future (same limit as GPS, §4.1), not before the order was created, and for del
   ] }                                             // up to 3; every driver_id is one of the 10 candidates sent to the LLM
 ```
 
+A reason must fit the numbers: "closest" only for the driver with the smallest road time or distance, and no number that
+is not this driver's own. If it does not fit, the AI's rank stays and the reason is replaced by the rule's sentence.
+
 Candidates are **online, free** drivers only (the 10 nearest by PostGIS KNN). None → `suggestions: []`.
 `mode: "rule"` = nearest online free driver by road ETA (this is the "nearest driver" baseline).
 
@@ -306,7 +310,8 @@ Candidates are **online, free** drivers only (the 10 nearest by PostGIS KNN). No
 1. Always: the reporting driver's own active order (`assigned` or `picked_up`).
 2. Only for `traffic`, `accident`, `road_closed`, `weather`: also every other active order whose
    driver's **remaining route** (`drivers.route`) passes within 500 m of the incident
-   (`ST_DWithin(route, incident.loc, 500)`).
+   (`ST_DWithin` on the part of the route from the driver's position to its end: a driver who has already passed the place
+   is not delayed).
 3. `vehicle_issue`, `customer`, `other`: rule 1 only.
 
 Each affected order gets `delay_min += expected_delay_min`, a new `eta` (old `eta` + the delay), and an
@@ -622,8 +627,19 @@ so an ETA matches when the simulated driver really arrives. Nobody hard-codes sp
     "ai":   { "on_time": …,  "late": …, "on_time_pct": …,    "total_km": …,     "avg_late_min": …, "fallback_decisions": 0 } },   // rank-1 choices of the ai run that the rule made, because the AI failed
   "why": "…" }
 
-// scale.json
-{ "run_at": "…", "steps": [ {"drivers": 50, "p95_ms": …, "dropped": 0, "backend_cpu_pct": …, "db_write_ms_p95": …} ],
-  "broke_at": 800, "what_broke": "…" }
+// offline.json: driver and dispatcher without a connection, in a real browser
+{ "run_at": "…", "driver": {"offline_s", "items", "gps_points", "sent_again", "lost"},
+  "dispatcher": {"missed_events", "received_events"}, "checks": [ {"name", "passed", "detail"} ] }
+
+// scale.json: one fresh run per step; the last step is the one that failed
+{ "run_at": "…", "speed": 10, "seconds_per_step": 60, "computer": "…",
+  "steps": [ {"drivers": 50, "p50_ms", "p95_ms", "max_ms", "samples",   // in a real Chrome page with the map
+              "server_p95_ms",                                          // for a plain WebSocket, without a map
+              "points_sent", "lost_to_server", "lost_to_page", "refused",
+              "db_write_ms_p50", "db_write_ms_p95",                     // one batch: from first statement to commit
+              "cpu_pct": {"backend": {"avg", "max"}, "db", "web", "simulator"}, "backend_cpu_pct",   // 100 = one core
+              "simulator_own_work_ms_p95", "simulator_tick_ms_p95",     // of the 1000 ms it has per tick
+              "errors", "listener_closed", "failed_because": []} ],
+  "broke_at": 800 | null, "what_broke": "…" | null }
 ```
 (Numbers above are placeholders showing the shape, not results.)

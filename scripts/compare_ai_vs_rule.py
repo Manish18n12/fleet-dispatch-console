@@ -48,7 +48,10 @@ def main() -> int:
         compose(["up", "-d", "--wait", "backend"], {})
         compose(["restart", "simulator"], {})  # back to the normal shift
     print_table(result)
-    return 0
+    others = {d["model"] for d in result["runs"].get("ai", {}).get("decisions", []) if d["model"] not in (None, MODEL)}
+    if others:
+        print(f"NOT A VALID AI RUN: some drivers were ranked by {others}", file=sys.stderr)
+    return 1 if others else 0
 
 
 def compose(arguments: list[str], extra_env: dict[str, str], capture: bool = False) -> str:

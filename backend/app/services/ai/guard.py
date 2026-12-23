@@ -64,7 +64,7 @@ WORD = re.compile(r"[^\W\d_][\w'\u2019-]*")
 # Capitalised words that are not a person, wherever they stand.
 NOT_NAMES = set(
     "i id ids eta etas gps ist am pm chennai there it this that these those they nobody none everyone all both each"
-    " neither one no the a an driver drivers order orders zone zones incident incidents deadline deadlines delivery"
+    " neither one no he she his her him their them its we our you your the a an driver drivers order orders zone zones incident incidents deadline deadlines delivery"
     " traffic free busy offered offline online waiting active it's that's there's".split()
 )
 VERB = re.compile(r"(?:is|are|was|were|has|have|had|will|would|can|could|may|might|should|seems?|looks?|reported)\b")
