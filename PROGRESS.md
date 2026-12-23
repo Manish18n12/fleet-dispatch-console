@@ -54,6 +54,7 @@
 | Wed 23 Dec 16:36 | Scale test until it broke: 6,400 drivers work (p95 1.0 s), 9,600 do not (p95 10.2 s). Saving GPS breaks first. 0 messages lost | `docs/results/scale.json` |
 | Wed 23 Dec 16:43 | Latency measured again with the new design: p50 125, p95 267, max 338 ms | `docs/results/latency.json` |
 | Wed 23 Dec 16:45 | Review against the brief: nothing serious, 5 medium. Fixed: a copilot answer may not say something false about a real order, a comparison run no longer deletes the others, README steps and numbers | `backend/tests/ai/test_ai_guard.py` |
+| Wed 23 Dec 17:05 | Found while filming: a click between two close drivers took the one drawn on top. Now it takes the nearest one | `web/src/dispatcher/nearest.test.ts` |
 
 ## Choices made without asking (Wed afternoon)
 - Phase 3 is one stack of branches: polish on top of `phase-2/ai`, resilience on top of polish.

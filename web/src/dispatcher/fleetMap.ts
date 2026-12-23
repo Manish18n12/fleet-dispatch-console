@@ -16,9 +16,11 @@ import type { Incident, LatLng, LineString, ZoneCollection } from "../contract";
 import { PALETTE } from "../palette";
 import { prefersReducedMotion } from "../reducedMotion";
 import { MARKER_GRID, MARKERS, SELECTED_RING, type MarkerName, type ShapePart } from "../shapes";
+import type { Point } from "geojson";
 import type { DriverFeatures } from "./fleet";
 import { INCIDENT_WORDS } from "./incidentStore";
 import { coveredEdges, fitPadding, moveMs } from "./mapFrame";
+import { nearestTo } from "./nearest";
 import { roadsFirst } from "./streetStyle";
 import { TileRetry, type TileRef } from "./tileRetry";
 import { boardZoneId, ZoneBoards, type FreeByZone } from "./zoneBoards";
@@ -258,14 +260,18 @@ export class FleetMap {
 
   private driverAt({ x, y }: { x: number; y: number }): string | null {
     if (!this.map.getLayer(DRIVER_LAYER)) return null;
-    const [hit] = this.map.queryRenderedFeatures(
+    const hits = this.map.queryRenderedFeatures(
       [
         [x - HIT_PX, y - HIT_PX],
         [x + HIT_PX, y + HIT_PX],
       ],
       { layers: [DRIVER_LAYER] },
     );
-    return hit ? String(hit.properties.id) : null;
+    const places = hits.map(({ geometry, properties }) => ({
+      id: String(properties.id),
+      ...this.map.project((geometry as Point).coordinates as [number, number]),
+    }));
+    return nearestTo({ x, y }, places)?.id ?? null;
   }
 
   private source(id: string): GeoJSONSource | undefined {
