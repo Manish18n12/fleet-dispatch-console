@@ -1,8 +1,10 @@
-import type { ClockState, DispatchMessage, Driver, DriverLocation, DriverStatus, LatLng } from "../contract";
+import type { ClockState, Controller, DispatchMessage, Driver, DriverLocation, DriverStatus, LatLng } from "../contract";
 import type { MarkerName } from "../shapes";
 import { headingAt, nextHeading, type Heading } from "./heading";
 import { isMoving, moveTo, positionAt, type Motion } from "./motion";
-import { readClock, type SimClock } from "./simClock";
+import { isLate } from "./orderLists";
+import { OrderStore, type DriverChange } from "./orderStore";
+import { readClock, simNowMs, type SimClock } from "./simClock";
 
 /** CONTRACTS.md §0: a driver is online if its last GPS point is at most 10 real seconds old. */
 export const OFFLINE_AFTER_MS = 10_000;
@@ -14,7 +16,9 @@ const SERVER_QUIET_MS = 6000;
 
 interface DriverState {
   id: string;
+  name: string;
   status: DriverStatus;
+  controller: Controller;
   motion: Motion | null;
   heading: Heading | null;
   lastSentAt: number | null;
@@ -39,12 +43,18 @@ export interface DriverPlace {
   position: LatLng | null;
 }
 
+export interface DriverSummary extends DriverPlace {
+  id: string;
+  name: string;
+  controller: Controller;
+}
+
 export interface DriverFeatures {
   type: "FeatureCollection";
   features: {
     type: "Feature";
     geometry: { type: "Point"; coordinates: [number, number] };
-    properties: { id: string; status: DriverStatus; marker: MarkerName; heading: number };
+    properties: { id: string; status: DriverStatus; marker: MarkerName; heading: number; selected: boolean };
   }[];
 }
 
@@ -59,6 +69,7 @@ export class Fleet {
   lastEventId: number | null = null;
   clock: SimClock | null = null;
   hasSnapshot = false;
+  readonly orders = new OrderStore();
   private drivers = new Map<string, DriverState>();
   private lastMessageMs = 0;
   private pausedAtMs: number | null = null;
@@ -72,11 +83,12 @@ export class Fleet {
       case "clock":
         return this.applyClock(message, nowMs);
       case "snapshot":
+        this.orders.replace(message.orders);
         return this.applySnapshot(message.drivers, message.last_event_id, nowMs);
       case "locations":
         return message.drivers.forEach((point) => this.applyPoint(point, nowMs));
       case "event":
-        this.lastEventId = Math.max(this.lastEventId ?? 0, message.event_id);
+        return this.applyEvent(message);
     }
   }
 
@@ -99,22 +111,26 @@ export class Fleet {
     return false;
   }
 
-  places(nowMs: number): DriverPlace[] {
+  places(nowMs: number): DriverSummary[] {
     return Array.from(this.drivers.values(), (driver) => ({
+      id: driver.id,
+      name: driver.name,
+      controller: driver.controller,
       activity: this.isOnline(driver, nowMs) ? driver.status : "offline",
       position: driver.motion?.to ?? null,
     }));
   }
 
   /** Every driver as GeoJSON for the map: on its way to its last point, or with `snap` already there. */
-  features(nowMs: number, snap = false): DriverFeatures {
+  features(nowMs: number, snap = false, selectedId: string | null = null): DriverFeatures {
+    const late = this.lateDrivers(nowMs);
     const features: DriverFeatures["features"] = [];
     for (const driver of this.drivers.values()) {
       if (!driver.motion) continue;
       const drawnMs = snap ? Infinity : nowMs;
       const { lat, lng } = positionAt(driver.motion, drawnMs);
       const heading = driver.heading && headingAt(driver.heading, drawnMs);
-      const marker = this.markerOf(driver, heading !== null, nowMs);
+      const marker = this.markerOf(driver, heading !== null, late.has(driver.id), nowMs);
       features.push({
         type: "Feature",
         geometry: { type: "Point", coordinates: [lng, lat] },
@@ -122,7 +138,8 @@ export class Fleet {
           id: driver.id,
           status: driver.status,
           marker,
-          heading: marker === "busy" && heading !== null ? heading : 0,
+          heading: (marker === "busy" || marker === "late") && heading !== null ? heading : 0,
+          selected: driver.id === selectedId,
         },
       });
     }
@@ -130,9 +147,31 @@ export class Fleet {
   }
 
   /** Offline wins over every work status, because the position is old. */
-  private markerOf(driver: DriverState, headingKnown: boolean, nowMs: number): MarkerName {
+  private markerOf(driver: DriverState, headingKnown: boolean, late: boolean, nowMs: number): MarkerName {
     if (!this.isOnline(driver, nowMs)) return "offline";
-    return driver.status === "busy" && !headingKnown ? "busy-unknown" : driver.status;
+    if (driver.status !== "busy") return driver.status;
+    if (late) return headingKnown ? "late" : "late-unknown";
+    return headingKnown ? "busy" : "busy-unknown";
+  }
+
+  private lateDrivers(nowMs: number): Set<string | null> {
+    const simNow = this.clock && simNowMs(this.clock, nowMs);
+    return new Set(this.orders.all().filter((order) => isLate(order, simNow)).map((order) => order.driver_id));
+  }
+
+  /** An event already applied, or older than the snapshot, changes nothing. */
+  private applyEvent({ event_id, event_type, payload }: Extract<DispatchMessage, { type: "event" }>): void {
+    if (this.lastEventId !== null && event_id <= this.lastEventId) return;
+    this.lastEventId = event_id;
+    const change = this.orders.apply(event_type, payload);
+    if (change) this.changeDriver(change);
+  }
+
+  private changeDriver({ id, status, controller }: DriverChange): void {
+    const driver = this.drivers.get(id);
+    if (!driver) return;
+    driver.status = status ?? driver.status;
+    driver.controller = controller ?? driver.controller;
   }
 
   private isOnline(driver: DriverState, nowMs: number): boolean {
@@ -162,13 +201,15 @@ export class Fleet {
   private applySnapshot(drivers: Driver[], lastEventId: number, nowMs: number): void {
     const previous = this.drivers;
     this.drivers = new Map();
-    for (const { id, status, loc, sim_ts, online } of drivers) {
+    for (const { id, name, status, controller, loc, sim_ts, online } of drivers) {
       const before = previous.get(id);
       // Kept from before only so a quick reconnect continues the movement instead of twitching.
       const motion = loc && moveTo(before?.motion ?? null, loc, parseSim(sim_ts), nowMs);
       this.drivers.set(id, {
         id,
+        name,
         status,
+        controller,
         motion,
         heading: motion && nextHeading(before?.heading ?? null, motion, nowMs),
         lastSentAt: before?.lastSentAt ?? null,
@@ -182,8 +223,7 @@ export class Fleet {
   private applyPoint(point: DriverLocation, nowMs: number): void {
     const driver = this.drivers.get(point.id);
     if (!driver) return; // every driver comes in a snapshot first
-    driver.status = point.status;
-    // The same point can come again when only the status changed; it is not a new GPS update.
+    // A point sent twice is not a new GPS update. Status is never read here: see CONTRACTS.md §4.2.
     if (point.sent_at === driver.lastSentAt) return;
     driver.lastSentAt = point.sent_at;
     driver.lastSeenMs = nowMs;

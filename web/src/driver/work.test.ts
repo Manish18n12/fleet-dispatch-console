@@ -6,7 +6,7 @@ import { applyItem, applyOrder, IDLE, workFromHello, workFromOffer } from "./wor
 const point = { lat: 13, lng: 80 };
 const offer: Offer = { order_id: "O00001", pickup: point, dropoff: point, deadline: "2026-12-23T05:00:00Z", expires_at: "2026-12-23T04:00:30Z" };
 const order: Order = {
-  id: "O00001", status: "assigned", pickup: point, dropoff: point, zone_id: null, created_sim: "2026-12-23T04:00:00Z",
+  id: "O00001", status: "assigned", pickup: point, dropoff: point, pickup_label: "Anna Salai", dropoff_label: "RK Mutt Road", zone_id: null, created_sim: "2026-12-23T04:00:00Z",
   deadline: offer.deadline, driver_id: "D0001", eta: null, delay_min: 0, at_risk: false, picked_up_sim: null,
   delivered_sim: null, distance_m: null, offer: null,
 };

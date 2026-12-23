@@ -36,10 +36,18 @@ class BadMessage(Exception):
 @router.websocket("/ws/ingest")
 async def ingest_socket(ws: WebSocket, run_id: UUID | None = None) -> None:
     await ws.accept()
-    pool, hub = ws.app.state.pool, ws.app.state.hub
-    if run_id is None:
-        async with pool.acquire() as conn:
-            run_id = await read_run_id(conn)
+    pool, hub, simulators = ws.app.state.pool, ws.app.state.hub, ws.app.state.simulators
+    async with pool.acquire() as conn:
+        current_run = await read_run_id(conn)
+    if run_id in (None, current_run):  # an old run's first message closes it below; until then it gets no offers
+        simulators.add(ws)
+    try:
+        await _read_messages(ws, pool, hub, run_id or current_run)
+    finally:
+        simulators.remove(ws)
+
+
+async def _read_messages(ws: WebSocket, pool: asyncpg.Pool, hub: DispatchHub, run_id: UUID) -> None:
     while (frame := await ws.receive())["type"] != "websocket.disconnect":
         try:
             error = await handle_frame(frame.get("text"), pool, hub, run_id)

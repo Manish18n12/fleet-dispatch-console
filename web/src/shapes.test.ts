@@ -5,8 +5,8 @@ import { CAP_MARKS, MARKERS } from "./shapes";
 
 it("gives every state its own outline, so the map works without colour", () => {
   const outlines = Object.values(MARKERS).map((parts) => parts.map(({ path }) => path).join("|"));
-  expect(outlines).toHaveLength(5);
-  expect(new Set(outlines).size).toBe(5);
+  expect(outlines).toHaveLength(7);
+  expect(new Set(outlines).size).toBe(7);
   expect(new Set(Object.values(CAP_MARKS)).size).toBe(3);
 });
 

@@ -1,14 +1,12 @@
 # Progress
 
-**Now:** the live map runs on the real backend with the new design (branch `phase-1/design`, on top of `phase-1/live-map`). Screens for orders and the rest are described in `docs/DESIGN.md`, section 8. The driver page and the AI services are built and tested, but only against fakes.
+**Now:** orders work for real: create, list, cancel, assign, accept, reject, 30-second timeout, pickup, delivery and ETA, in the backend, the simulator and the browser (branch `phase-1/orders`). Pull requests 1 to 3 (skeleton, live map, design) are merged.
 **Next (Wed, in this order):**
-1. Orders: `POST /api/orders`, list, the lifecycle, events written under lock 42. Then the simulator's scenario orders work.
-2. Assignment in one transaction, offer timeout after 30 s, and the race test (20 orders, one driver, exactly one 200). The lead writes this and explains it to Manish.
-3. `/ws/driver` as in CONTRACTS.md §4.3 (`run_id`, `active_tab`, `control`, `clock`), then join the driver page.
-4. Driver click: route and the last 30 minutes. Zone view.
-5. Wire the AI: `road_eta`, copilot, suggestions, incidents, cache volume (`LLM_CACHE_DIR`). Needs a free key in `.env` for the first live call.
+1. Driver click: route and the last 30 minutes. Zone view.
+2. `/ws/driver` as in CONTRACTS.md §4.3 (`run_id`, `active_tab`, `control`, `clock`), then join the driver page.
+3. Wire the AI: `road_eta`, copilot, suggestions, incidents, cache volume (`LLM_CACHE_DIR`). Needs a free key in `.env` for the first live call.
 
-**Blocked by:** nothing. There is no git remote yet, so no pull request could be opened.
+**Blocked by:** nothing.
 
 | When | What works now | Proof (command or file) |
 |---|---|---|
@@ -26,26 +24,27 @@
 | Wed 23 Dec 05:45 | New design on the map and the driver page; no frame over 20 ms with 50 drivers, still or panning | `docs/screenshots/design/` (before and after); all tests: backend 269, simulator 48, web 148 |
 | Wed 23 Dec 05:45 | A street map tile that fails is asked for again (it left a blank strip at the bottom before) | `web/src/dispatcher/tileRetry.test.ts` |
 | Wed 23 Dec 09:03 | Git history checked for secrets and private files (none); main and the phase-1 branches pushed to GitHub. Pull requests still to open: skeleton, live-map, design | `git ls-remote origin` |
+| Wed 23 Dec 09:24 | 20 orders for one driver at once: one 200, 19 get 409, 19 still `created`. 20 drivers for one order: one wins. Accept against timeout: one wins. All 30 forbidden status jumps refused | `backend/tests/test_assignment_races.py`, `test_orders.py`; the tests fail when the protections are removed (DECISIONS.md 14) |
+| Wed 23 Dec 09:32 | 31 real deliveries in the normal shift: ETA on accept off by 0.11 simulated minutes (median), worst 5.31; after pickup at most 0.16 | read from the events of the running stack |
+| Wed 23 Dec 09:35 | Two browsers assign the same driver at the same moment: one 200, one 409 with a clear message. The order was delivered at 10:58, as predicted | `docs/screenshots/orders/` |
+| Wed 23 Dec 09:40 | An offer nobody answers ends after 30.4 s on the real stack; the page still survives restarts | simulator stopped by hand; `npm run check:resilience` → ALL PASSED |
 
 ## Choices made without asking (Wed night)
 - Zones are four full-width strips, so the OMR strip also holds roads west of the real OMR (DECISIONS.md 12).
 - No proposal got 4 of 5 votes, so the judge decided (DECISIONS.md 13).
 - "Picked up" and "Delivered" ask first when the driver is more than 100 m away.
 - Each GPS batch is saved before it is shown; events are read from the table (DECISIONS.md 8 and 11).
-- The newest simulator run wins. The compose shift lasts one simulated day (144 real minutes at 10x), then stops and keeps its data. Clear and start again: `docker compose restart simulator`.
+- The newest simulator run wins. The compose shift never ends (since `phase-1/orders`). Clear and start again: `docker compose restart simulator`.
 - Low-accuracy points are saved but don't move the dot.
 - Two unused files were removed (`web/src/HealthBanner.tsx`, `web/src/useHealth.ts`): the map page shows the connection itself.
 - `test_skeleton.py` checks the seed data in the test database now, because live drivers drive outside the zones. The checks are the same.
 
 ## Known gaps
-- No orders yet: the simulator logs "Order ns-xx refused: 404" for each scenario order. Expected.
 - The driver page can't connect to the real backend: `/ws/driver` and `GET /api/drivers/{id}` don't exist.
 - No real LLM was ever called. How often true answers get refused, and the switch from Groq to Gemini in the middle of a question, are unknown.
-- The status in a `locations` message is up to 250 ms old, so it could briefly undo a newer `offered`. Fix when building assignment: the page should take the status from order events.
-- Orders without a driver have no ETA, so `orders_at_risk` never lists them.
-- Busy arrows and offered diamonds were only seen with a fake backend, because there are no orders yet. The real map shows 50 green dots.
-- Zone boards cover a few place names on the map. Left as it is.
 - Not tested with a screen reader or in real sunlight.
-- `docs/DESIGN.md` 8.2 lists five things the contract does not have yet. Decide before building those screens.
 - Not tested: Firefox and Safari, a real phone and microphone, a tab hidden for a long time, a fresh clone.
 - The road graph has main roads only (DECISIONS.md 6).
+- The ETA assumes a driver can turn around at once, so it can be a few minutes too early until pickup (DECISIONS.md 18).
+- Rows in the order list move when their time changes, also while the mouse is over them. At 1366x768 about 5 rows fit; the rest scroll.
+- `/ws/driver` is missing, so the backend does not tell a taken-over driver's page about an offer yet.

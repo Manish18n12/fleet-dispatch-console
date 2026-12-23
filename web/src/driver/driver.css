@@ -95,7 +95,7 @@ html:has(.driver) {
 .driver .stone {
   flex: none;
   overflow: hidden;
-  border: var(--edge);
+  border: var(--stone-edge);
   border-radius: 40px 40px var(--corner) var(--corner);
   background: var(--white);
 }
@@ -111,7 +111,7 @@ html:has(.driver) {
 }
 .driver .cap-plain,
 .driver .cap-offered {
-  border-bottom: var(--edge);
+  border-bottom: var(--stone-edge);
 }
 .driver .cap-offered {
   background: var(--decide);
@@ -164,11 +164,11 @@ html:has(.driver) {
 .driver .kerb {
   height: 12px;
   overflow: hidden;
-  border-bottom: var(--edge);
+  border-bottom: var(--stone-edge);
 }
 .driver .kerb div {
   height: 100%;
-  border: var(--edge);
+  border: var(--stone-edge);
   background: repeating-linear-gradient(
       90deg,
       var(--ink) 0 var(--band),
@@ -209,7 +209,7 @@ html:has(.driver) {
 .driver textarea {
   width: 100%;
   padding: var(--space-3);
-  border: var(--edge);
+  border: var(--control-edge);
   border-radius: var(--corner);
   background: var(--white);
   color: inherit;

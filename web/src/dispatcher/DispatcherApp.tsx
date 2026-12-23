@@ -1,10 +1,19 @@
-import { lazy, Suspense, type ComponentProps } from "react";
+import { lazy, Suspense, useEffect, useMemo, useState, type ComponentProps } from "react";
+import type { LatLng, Order } from "../contract";
 import Notice from "../Notice";
 import type { ConnectionStatus } from "./dispatchSocket";
+import CreateOrderPanel from "./CreateOrderPanel";
 import "./dispatcher.css";
 import type { FleetCounts } from "./fleet";
+import type { Pin } from "./fleetMap";
 import LatencyMeter from "./LatencyMeter";
+import OrderList from "./OrderList";
+import { groupOrders, headerSentence } from "./orderLists";
+import "./orders.css";
+import OrderPanel from "./OrderPanel";
+import { parsePoint, type Draft } from "./orderForm";
 import { formatSimDate, formatSimTime } from "./simClock";
+import { useCreateForm } from "./useCreateForm";
 import { useDispatchFeed, type FeedView } from "./useDispatchFeed";
 import { useZones } from "./useZones";
 import type { FreeByZone } from "./zoneBoards";
@@ -20,17 +29,38 @@ const CONNECTION_TEXT: Record<ConnectionStatus, string> = {
   reconnecting: "Reconnecting",
 };
 
+/** What the right panel shows. It shows one thing at a time. */
+type Selection = { kind: "create" } | { kind: "order"; id: string } | null;
+
 export default function DispatcherApp() {
-  const { fleet, view } = useDispatchFeed();
+  const { fleet, view, addOrder } = useDispatchFeed();
+  const [selection, setSelection] = useState<Selection>(null);
+  const [chosen, setChosen] = useState<string | null>(null);
+  const form = useCreateForm();
+  const simNow = view.clock?.simMs ?? null;
+  const groups = groupOrders(view.orders, simNow);
+  const selected = selection?.kind === "order" ? view.orders.find(({ id }) => id === selection.id) : undefined;
+  const pins = usePins(selection, form.draft, selected);
   const { zones, retry } = useZones(view.status === "live");
   const zoneCounts = zones.state === "ready" ? countByZone(view.drivers, zones.zones) : null;
   const notice = mapNotice(view);
+
+  const show = (next: Selection) => {
+    setSelection(next);
+    setChosen(null);
+    form.reset();
+  };
+  const onMapClick = (at: LatLng, driverId: string | null) => {
+    if (form.picking) form.place(at);
+    else if (selection?.kind === "order" && selected?.status === "created" && driverId) setChosen(driverId);
+  };
+  useEscape(selection !== null, () => (form.picking ? form.setPicking(null) : show(null)));
 
   return (
     <div className="dispatcher">
       <header>
         <h1>Fleet Dispatch Console</h1>
-        <FleetSentence counts={view.counts} unknown={!view.hasSnapshot} />
+        <p className="sentence">{view.hasSnapshot ? headerSentence(groups) : "–"}</p>
         <Clock clock={view.clock} />
         <p className={`connection ${view.status}`} role="status" aria-label="Connection">
           <i className={view.status === "live" ? "road-line" : "road-line road-line-broken"} />
@@ -38,6 +68,14 @@ export default function DispatcherApp() {
         </p>
       </header>
       <aside>
+        <OrderList
+          groups={groups}
+          unknown={!view.hasSnapshot}
+          stale={view.status === "reconnecting"}
+          selectedId={selected?.id ?? null}
+          onOpen={(id) => show({ kind: "order", id })}
+          onCreate={() => show({ kind: "create" })}
+        />
         <ZoneTable
           zones={zones}
           retry={retry}
@@ -46,13 +84,17 @@ export default function DispatcherApp() {
           unknown={!view.hasSnapshot}
         />
         <LatencyMeter latency={view.latency} />
+        <OnlineDrivers counts={view.counts} unknown={!view.hasSnapshot} />
       </aside>
-      <main>
+      <main className={mainClass(selection !== null, form.picking !== null)}>
         <Suspense fallback={<p className="map-message">Loading the map…</p>}>
           <MapCanvas
             fleet={fleet}
             zones={zones.state === "ready" ? zones.zones : null}
             freeByZone={view.hasSnapshot ? freeByZone(zoneCounts) : null}
+            pins={pins}
+            selectedDriverId={selected?.driver_id ?? (selected ? chosen : null)}
+            onClick={onMapClick}
           />
         </Suspense>
         {notice && (
@@ -60,15 +102,64 @@ export default function DispatcherApp() {
             <Notice {...notice} />
           </div>
         )}
+        {selection?.kind === "create" && (
+          <CreateOrderPanel
+            form={form}
+            simNow={simNow}
+            onCreated={(order) => {
+              addOrder(order);
+              show({ kind: "order", id: order.id });
+            }}
+            onClose={() => show(null)}
+          />
+        )}
+        {selection?.kind === "order" && (
+          <OrderPanel
+            key={selection.id}
+            order={selected}
+            drivers={view.drivers}
+            simNow={simNow}
+            nowMs={view.nowMs}
+            chosen={chosen}
+            onChoose={setChosen}
+            onClose={() => show(null)}
+          />
+        )}
       </main>
     </div>
   );
 }
 
-function FleetSentence({ counts, unknown }: { counts: FleetCounts; unknown: boolean }) {
+function usePins(selection: Selection, draft: Draft, order: Order | undefined): Pin[] {
+  const creating = selection?.kind === "create";
+  return useMemo(() => {
+    const points = creating
+      ? { pickup: parsePoint(draft.pickup), dropoff: parsePoint(draft.dropoff) }
+      : { pickup: order?.pickup, dropoff: order?.dropoff };
+    const pins: Pin[] = [];
+    if (points.pickup) pins.push({ at: points.pickup, label: "Pickup" });
+    if (points.dropoff) pins.push({ at: points.dropoff, label: "Drop-off" });
+    return pins;
+  }, [creating, draft.pickup, draft.dropoff, order]);
+}
+
+function useEscape(active: boolean, onEscape: () => void): void {
+  useEffect(() => {
+    if (!active) return;
+    const listen = (event: KeyboardEvent) => event.key === "Escape" && onEscape();
+    window.addEventListener("keydown", listen);
+    return () => window.removeEventListener("keydown", listen);
+  });
+}
+
+function mainClass(panelOpen: boolean, picking: boolean): string {
+  return [panelOpen && "with-panel", picking && "picking"].filter(Boolean).join(" ");
+}
+
+function OnlineDrivers({ counts, unknown }: { counts: FleetCounts; unknown: boolean }) {
   const shown = (count: number) => (unknown ? "–" : count);
   return (
-    <p className="sentence">
+    <p className="fleet-line">
       <span className="figure">
         {shown(counts.online)} <small>of {shown(counts.total)} drivers online</small>
       </span>

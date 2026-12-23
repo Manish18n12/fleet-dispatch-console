@@ -24,12 +24,19 @@ SELECT d.id, d.name, d.status, d.controller, {ONLINE_SQL} AS online,
   FROM drivers d ORDER BY d.id
 """
 
-ORDERS_SQL = """
-SELECT o.*, ST_Y(o.pickup::geometry) AS pickup_lat, ST_X(o.pickup::geometry) AS pickup_lng,
+# CONTRACTS.md section 2.1: late already, or expected to be. GREATEST ignores an empty eta, so an order without a
+# driver is at risk once its deadline has passed.
+AT_RISK_SQL = (
+    "(o.status IN ('created', 'assigned', 'picked_up')"
+    " AND GREATEST(o.eta, (SELECT sim_now FROM sim_clock WHERE id = 1)) > o.deadline)"
+)
+
+ORDERS_SQL = f"""
+SELECT o.*, {AT_RISK_SQL} AS at_risk, ST_Y(o.pickup::geometry) AS pickup_lat, ST_X(o.pickup::geometry) AS pickup_lng,
        ST_Y(o.dropoff::geometry) AS dropoff_lat, ST_X(o.dropoff::geometry) AS dropoff_lng,
        a.id AS assignment_id, a.expires_at
   FROM orders o LEFT JOIN assignments a ON a.order_id = o.id AND a.result = 'pending'
- ORDER BY o.id
+ WHERE ($1::text IS NULL OR o.id = $1) AND ($2::text IS NULL OR o.status = $2) ORDER BY o.id
 """
 
 INCIDENTS_SQL = """
@@ -62,9 +69,10 @@ def order_json(row: asyncpg.Record) -> dict[str, Any]:
         "id": row["id"], "status": row["status"],
         "pickup": _point(row["pickup_lat"], row["pickup_lng"]),
         "dropoff": _point(row["dropoff_lat"], row["dropoff_lng"]),
+        "pickup_label": row["pickup_label"], "dropoff_label": row["dropoff_label"],
         "zone_id": row["zone_id"], "created_sim": iso(row["created_sim"]), "deadline": iso(row["deadline"]),
         "driver_id": row["driver_id"], "eta": iso(row["eta"]), "delay_min": row["delay_min"],
-        "at_risk": row["eta"] is not None and row["eta"] > row["deadline"],
+        "at_risk": row["at_risk"],
         "picked_up_sim": iso(row["picked_up_sim"]), "delivered_sim": iso(row["delivered_sim"]),
         "distance_m": row["distance_m"], "offer": offer,
     }
@@ -75,6 +83,7 @@ def incident_json(row: asyncpg.Record) -> dict[str, Any]:
         "id": row["id"], "driver_id": row["driver_id"], "type": row["type"], "location_text": row["location_text"],
         "loc": _point(row["lat"], row["lng"]), "expected_delay_min": row["expected_delay_min"],
         "raw_text": row["raw_text"], "source": row["source"], "sim_ts": iso(row["sim_ts"]),
+        "affected_order_ids": row["affected_order_ids"],
     }
 
 
@@ -87,6 +96,15 @@ def _event_json(row: asyncpg.Record) -> dict[str, Any]:
 
 def _point(lat: float | None, lng: float | None) -> dict[str, float] | None:
     return None if lat is None or lng is None else {"lat": lat, "lng": lng}
+
+
+async def read_orders(conn: asyncpg.Connection, status: str | None = None) -> list[dict[str, Any]]:
+    return [order_json(row) for row in await conn.fetch(ORDERS_SQL, None, status)]
+
+
+async def read_order(conn: asyncpg.Connection, order_id: str) -> dict[str, Any] | None:
+    row = await conn.fetchrow(ORDERS_SQL, order_id, None)
+    return row and order_json(row)
 
 
 async def read_events_after(conn: asyncpg.Connection, event_id: int, limit: int | None = None) -> list[dict[str, Any]]:
@@ -106,7 +124,7 @@ async def read_dispatch_state(pool: asyncpg.Pool, last_event_id: int | None) -> 
         # emptied tables. A reset locks drivers first too, so the two can't deadlock.
         await conn.execute("LOCK TABLE drivers IN ACCESS SHARE MODE")
         drivers = [driver_json(row) for row in await conn.fetch(DRIVERS_SQL)]
-        orders = [order_json(row) for row in await conn.fetch(ORDERS_SQL)]
+        orders = await read_orders(conn)
         incidents = [incident_json(row) for row in await conn.fetch(INCIDENTS_SQL)]
         missed = [] if last_event_id is None else await read_events_after(conn, last_event_id)
         snapshot = {

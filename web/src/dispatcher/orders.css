@@ -1,0 +1,238 @@
+/* The order list, the right panel and what it draws on the map. docs/DESIGN.md section 8. */
+.dispatcher .orders {
+  display: flex;
+  flex: 1 0 240px;
+  flex-direction: column;
+  gap: var(--space-2);
+  height: 0;
+  padding-top: var(--space-3);
+}
+.dispatcher .orders-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.dispatcher .order-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+.dispatcher .order-group h3 {
+  position: sticky;
+  top: 0;
+  display: flex;
+  justify-content: space-between;
+  padding: var(--space-2) var(--space-2) var(--space-1);
+  border-bottom: var(--rule);
+  background: var(--white);
+}
+.dispatcher :is(.order-group, .assign) ul {
+  list-style: none;
+}
+.dispatcher :is(.order-row, .driver-row) {
+  display: grid;
+  gap: 0 var(--space-2);
+  align-items: center;
+  box-sizing: border-box;
+  width: 100%;
+  border: 1px solid transparent;
+  border-radius: var(--corner);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.dispatcher :is(.order-row, .driver-row):hover {
+  background: var(--rest);
+}
+.dispatcher .order-row {
+  grid-template-columns: 24px 56px minmax(0, 1fr) auto;
+  min-height: 44px;
+  padding: 2px var(--space-1);
+}
+.dispatcher .order-row[aria-current] {
+  border-color: var(--line-strong);
+  background: var(--rest);
+}
+.dispatcher .order-stone {
+  display: flex;
+  grid-row: span 2;
+}
+.dispatcher :is(.order-id, .order-fact) {
+  font-weight: 600;
+  white-space: nowrap;
+}
+.dispatcher .order-place {
+  grid-column: 2 / -1;
+  overflow: hidden;
+  color: var(--slate);
+  font-size: 13px;
+  line-height: 18px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Floats over the map, so it has the shadow. */
+.dispatcher .panel {
+  position: absolute;
+  top: var(--space-2);
+  right: var(--space-2);
+  bottom: var(--space-2);
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  width: 320px;
+  overflow: hidden;
+  border: var(--rule);
+  border-radius: var(--corner);
+  background: var(--white);
+  box-shadow: var(--shadow);
+}
+.dispatcher .panel-head {
+  display: flex;
+  gap: var(--space-3);
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--space-3) var(--space-4);
+  border-bottom: var(--rule);
+}
+.dispatcher .panel-body {
+  overflow-y: auto;
+  padding: var(--space-4);
+}
+.dispatcher :is(.panel-body, .panel-body form, .assign) {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+.dispatcher .assign {
+  gap: var(--space-2);
+}
+.dispatcher .panel-body > * {
+  flex: none;
+}
+.dispatcher .field {
+  display: grid;
+  gap: var(--space-2);
+}
+.dispatcher .field label {
+  font-weight: 600;
+}
+.dispatcher .field-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.dispatcher input {
+  flex: 1;
+  box-sizing: border-box;
+  min-width: 0;
+  height: 36px;
+  padding: 0 var(--space-3);
+  border: var(--control-edge);
+  border-radius: var(--corner);
+  background: var(--white);
+  color: inherit;
+  font: inherit;
+}
+.dispatcher input[aria-invalid="true"] {
+  border-color: var(--ink);
+}
+.dispatcher input::placeholder {
+  color: var(--slate);
+  opacity: 1;
+}
+.dispatcher input[type="time"] {
+  flex-basis: 100%;
+}
+.dispatcher .field-row input[type="time"] ~ .btn {
+  flex: 1;
+}
+.dispatcher .btn[aria-pressed="true"] {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--white);
+}
+.dispatcher .problem {
+  display: flex;
+  gap: var(--space-2);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.dispatcher .problem svg {
+  margin-top: 2px;
+}
+.dispatcher .order-status {
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 22px;
+}
+.dispatcher .order-facts {
+  display: grid;
+  gap: var(--space-2);
+}
+.dispatcher .order-facts div {
+  display: grid;
+  grid-template-columns: 80px minmax(0, 1fr);
+  gap: var(--space-2);
+  overflow-wrap: anywhere;
+}
+.dispatcher .order-facts dt {
+  color: var(--slate);
+}
+.dispatcher .driver-row {
+  grid-template-columns: 56px minmax(0, 1fr) auto;
+  min-height: 36px;
+  padding: var(--space-1) var(--space-2);
+}
+.dispatcher .driver-row[aria-pressed="true"],
+.dispatcher .driver-row[aria-pressed="true"]:hover {
+  background: var(--ink);
+  color: var(--white);
+}
+.dispatcher .driver-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dispatcher :is(input, .order-row, .driver-row, .panel h2):focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: -3px;
+}
+.dispatcher .driver-row[aria-pressed="true"]:focus-visible {
+  outline-color: var(--white);
+}
+
+/* The panel covers the right side, so what sits there moves out of its way. */
+.dispatcher .with-panel :is(.maplibregl-ctrl-top-right, .maplibregl-ctrl-bottom-right, .notice-bottom) {
+  right: 336px;
+}
+.dispatcher .with-panel .notice-top {
+  right: auto;
+  left: var(--space-3);
+}
+.dispatcher .picking .maplibregl-canvas {
+  cursor: crosshair;
+}
+.dispatcher .pin {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  align-items: center;
+  pointer-events: none;
+}
+.dispatcher .pin .board {
+  padding: 2px var(--space-2);
+  box-shadow: var(--shadow);
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 18px;
+}
+.dispatcher .pin i {
+  width: 8px;
+  height: 8px;
+  border: 2px solid var(--white);
+  border-radius: 50%;
+  background: var(--ink);
+}

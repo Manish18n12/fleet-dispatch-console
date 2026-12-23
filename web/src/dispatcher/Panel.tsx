@@ -1,0 +1,40 @@
+import { useEffect, useId, useRef, type ReactNode } from "react";
+
+interface Props {
+  title: string;
+  onClose: () => void;
+  children: ReactNode;
+}
+
+/** The right panel. Focus moves into it, and goes back to where it came from when it closes. */
+export default function Panel({ title, onClose, children }: Props) {
+  const titleId = useId();
+  const heading = useRef<HTMLHeadingElement>(null);
+
+  useEffect(() => {
+    const opener = document.activeElement as HTMLElement | null;
+    heading.current?.focus();
+    return () => returnFocus(opener);
+  }, []);
+
+  return (
+    <section className="panel" aria-labelledby={titleId}>
+      <div className="panel-head">
+        <h2 id={titleId} ref={heading} tabIndex={-1}>
+          {title}
+        </h2>
+        <button type="button" className="btn btn-outlined" onClick={onClose}>
+          Close
+        </button>
+      </div>
+      <div className="panel-body">{children}</div>
+    </section>
+  );
+}
+
+/** Only when focus was lost with the panel. A click elsewhere has already chosen where it goes. */
+function returnFocus(opener: HTMLElement | null): void {
+  if (document.activeElement !== document.body) return;
+  const usable = opener?.isConnected && opener !== document.body;
+  (usable ? opener : document.querySelector<HTMLElement>("[data-create-order]"))?.focus();
+}

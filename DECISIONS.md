@@ -122,5 +122,32 @@ Key technical choices, what else we considered, and what we gave up. Newest at t
 - **Changed by the judge because any app could look like that:** dark header, colour legend, big "50" tile, green "Live" dot, rounded cards. Now: roads first on the map, one table set like a distance sign, zone boards, a kerb as map scale and countdown.
 - **Trade-off:** four colours with one meaning each, so buttons and errors are plain ink. Under one type of colour blindness, green and red look close, so every state also has its own shape.
 
-### 14. Known limits
+## Orders and assignment (23 Dec)
+
+### 14. An assignment is two conditional updates in one transaction
+- **Chosen:** `UPDATE ... WHERE status = 'free'` on the driver, then `UPDATE ... WHERE status = 'created'` on the order. 0 rows changed means 409 and a rollback. The unique index from decision 4 is the second net.
+- **Considered:** read first and update later (wrong: another request fits in between); `SELECT ... FOR UPDATE` and then check in Python (correct, but one more round trip); a lock in the server's memory (breaks with two servers).
+- **Checked:** we removed each protection from a copy of the code and ran the race tests. Without the "only if free" check the index still stopped the second assignment. Without both, or without the transaction, the tests failed.
+
+### 15. The 30 seconds live in the database
+- **Chosen:** `expires_at` is saved with the offer, and a job looks for old offers every 0.5 s. Accept and timeout both change the offer only if it is still `pending`.
+- **Considered:** one timer in memory per offer.
+- **Trade-off:** an offer can end up to half a second late. In return, a server restart can't leave a driver stuck as `offered`.
+
+### 16. Positions carry no status
+- **Chosen:** the page takes a driver's status only from the snapshot and the order events.
+- **Considered:** keeping `status` in the position messages and comparing times.
+- **Why:** a position read just before an assignment could arrive after the event and show the driver as free again. One source can't contradict itself.
+
+### 17. ETA from the road graph, not from the speed of the driver
+- **Chosen:** shortest road path and the shared speed table, set on assign, accept and pickup. `networkx` is new in the backend; it is the same library the simulator uses.
+- **Considered:** OSRM (big download), the driver's own speed (jumps around with GPS errors).
+- **Trade-off:** no traffic. Delays come from incidents. Between two steps the ETA does not change.
+- Road names come from OpenStreetMap in a separate file (`road_names.json`), so the road graph, and with it every scenario, stayed exactly the same.
+- **Checked:** 31 real deliveries in the normal shift (23 Dec). Half of the ETAs set on accept were within 0.11 simulated minutes, the worst was 5.31 minutes too early. After pickup, all were within 0.16 minutes.
+
+### 18. Known limits
+- The ETA does not know which way a driver is facing. It assumes they can turn around at once, but they first drive on to the next junction. So some ETAs are a few minutes too early until pickup, and then correct.
+- The shift never ends, so `location_history` grows by about 50 rows a second. `docker compose restart simulator` empties it.
+- If the reply to a pickup or delivery is lost after the backend saved it, the retry gets 409 and the simulated driver drops the job.
 - `/api/admin/reset` and `/ws/ingest` have no login. That is fine on a laptop, not on the internet.

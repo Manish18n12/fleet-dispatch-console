@@ -41,6 +41,9 @@ export interface Order {
   status: OrderStatus;
   pickup: LatLng;
   dropoff: LatLng;
+  /** Nearest road name, or the zone name. From the server, so show it as text. */
+  pickup_label: string;
+  dropoff_label: string;
   zone_id: string | null;
   created_sim: string;
   deadline: string;
@@ -64,6 +67,12 @@ export interface Incident {
   raw_text: string;
   source: "llm" | "rule";
   sim_ts: string;
+  affected_order_ids: string[];
+}
+
+/** Payload of `order.rejected` and `order.offer_expired`: the order has no driver any more. */
+export interface ReturnedOrder extends Order {
+  previous_driver_id: string;
 }
 
 export interface ApiError {
@@ -78,8 +87,6 @@ export interface DriverLocation {
   sim_ts: string;
   sent_at: number;
   backlog: boolean;
-  status: DriverStatus;
-  controller: Controller;
 }
 
 export interface ClockState {

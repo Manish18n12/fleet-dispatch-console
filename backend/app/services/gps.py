@@ -10,6 +10,7 @@ from uuid import UUID
 import asyncpg
 from pydantic import ValidationError
 
+from app.errors import Refused
 from app.services.clock import StaleRun, read_run_id
 from app.services.geo import haversine_m
 from app.timeutil import iso
@@ -19,8 +20,11 @@ MAX_SPEED_MPS = 150.0
 MAX_GOOD_ACCURACY_M = 50.0
 
 
-class SimTsInFuture(Exception):
-    """The batch claims a time the simulated clock can't have reached yet."""
+class SimTsInFuture(Refused):
+    """The sender claims a time the simulated clock can't have reached yet."""
+
+    def __init__(self) -> None:
+        super().__init__(422, "bad_sim_ts", "sim_ts is far ahead of the simulated clock.")
 
 
 class Verdict(Enum):
@@ -34,7 +38,6 @@ class DriverState:
     """What the checks need to know about a driver, updated as the batch is worked through."""
 
     id: str
-    status: str
     controller: str
     lat: float | None
     lng: float | None
@@ -80,7 +83,7 @@ async def save_batch(conn: asyncpg.Connection, batch: GpsBatch, run_id: UUID) ->
         drivers = await _lock_drivers(conn, [p.driver_id for p in points])
         if await read_run_id(conn) != run_id:
             raise StaleRun
-        await _check_not_in_future(conn, batch.sim_ts)
+        await check_not_in_future(conn, batch.sim_ts)
         kept: list[GpsPoint] = []
         for point in points:
             driver = drivers.get(point.driver_id)
@@ -107,7 +110,7 @@ def _apply(
         driver.lat, driver.lng, driver.sim_ts, driver.moved = point.lat, point.lng, sim_ts, True
 
 
-async def _check_not_in_future(conn: asyncpg.Connection, sim_ts: datetime) -> None:
+async def check_not_in_future(conn: asyncpg.Connection, sim_ts: datetime) -> None:
     """Allow 60 s plus 5 real seconds' worth of simulated time ahead of where the clock should be now."""
     in_future = await conn.fetchval(
         "SELECT $1 > sim_now + make_interval(secs => 60 + 5 * speed"
@@ -122,7 +125,7 @@ async def _check_not_in_future(conn: asyncpg.Connection, sim_ts: datetime) -> No
 async def _lock_drivers(conn: asyncpg.Connection, ids: list[str]) -> dict[str, DriverState]:
     """Lock the rows lowest ID first (CONTRACTS.md section 0), so two transactions can't deadlock."""
     rows = await conn.fetch(
-        "SELECT id, status, controller, ST_Y(last_loc::geometry) AS lat, ST_X(last_loc::geometry) AS lng,"
+        "SELECT id, controller, ST_Y(last_loc::geometry) AS lat, ST_X(last_loc::geometry) AS lng,"
         " last_sim_ts AS sim_ts FROM drivers WHERE id = ANY($1::text[]) ORDER BY id FOR UPDATE",
         ids,
     )
@@ -157,5 +160,5 @@ async def _store(
 def _location(driver: DriverState, batch: GpsBatch) -> dict[str, Any]:
     return {
         "id": driver.id, "lat": driver.lat, "lng": driver.lng, "sim_ts": iso(batch.sim_ts),
-        "sent_at": batch.sent_at, "backlog": False, "status": driver.status, "controller": driver.controller,
+        "sent_at": batch.sent_at, "backlog": False,
     }

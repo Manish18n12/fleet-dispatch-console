@@ -1,5 +1,6 @@
 """The tick loop: one GPS update per driver per real second, sim time moving `speed` seconds per tick."""
 import asyncio
+import itertools
 import math
 import random
 import time
@@ -30,11 +31,13 @@ class OrderState:
 
 
 class Simulation:
-    def __init__(self, scenario: Scenario, net: RoadNetwork, backend: Backend, *, pace: bool = True) -> None:
+    def __init__(self, scenario: Scenario, net: RoadNetwork, backend: Backend, *, pace: bool = True,
+                 keep_running: bool = False) -> None:
         self.sc = scenario
         self.net = net
         self.backend = backend
         self.pace = pace
+        self.keep_running = keep_running  # no end: drive until somebody stops the simulator
         self.paused = False
         self.total_ticks = math.ceil(scenario.duration_min * 60 / scenario.speed)
         self.drivers: dict[str, SimDriver] = self._make_drivers()
@@ -86,7 +89,7 @@ class Simulation:
         next_at = time.monotonic()
         ticks_run = 0
         try:
-            for tick in range(self.total_ticks):
+            for tick in itertools.count() if self.keep_running else range(self.total_ticks):
                 await self._hold_while_paused(tick)
                 await self.step(tick)
                 ticks_run = tick + 1
@@ -305,8 +308,11 @@ class Simulation:
                 await self.backend.order_action(job.order_id, "pickup", body)
             else:
                 await self.backend.order_action(job.order_id, "deliver", {**body, "distance_m": job.distance_m})
-        except (BackendError, BackendUnavailable):
-            self._abandon_job(driver, job.order_id)
+        except (BackendError, BackendUnavailable) as exc:
+            if isinstance(exc, BackendUnavailable) or exc.status >= 500:
+                driver.arrive_again()  # the order is still ours; giving up would leave the driver busy for ever
+            else:
+                self._abandon_job(driver, job.order_id)
             raise
         if driver.job is not job:
             return
@@ -357,7 +363,7 @@ class Simulation:
     # --- end of run --------------------------------------------------------------------------
 
     def _all_orders_resolved(self) -> bool:
-        if self.sc.dispatch == "none":
+        if self.sc.dispatch == "none" or self.keep_running:
             return False  # people are dispatching: the shift runs its full length (CONTRACTS.md §6.4)
         return bool(self.orders) and all(s.status in ("delivered", "failed", "handed_over") for s in self.orders)
 

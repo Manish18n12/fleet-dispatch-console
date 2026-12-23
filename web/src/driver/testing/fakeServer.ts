@@ -146,7 +146,7 @@ export class FakeServer {
     const created_sim = this.simNow();
     const inMinutes = (minutes: number) => new Date(Date.parse(created_sim) + minutes * 60_000).toISOString();
     const order: Order = {
-      id, status: "assigned", pickup, dropoff, zone_id: "Z-CENTRAL", created_sim, deadline: inMinutes(40),
+      id, status: "assigned", pickup, dropoff, pickup_label: "Anna Salai", dropoff_label: "RK Mutt Road", zone_id: "Z-CENTRAL", created_sim, deadline: inMinutes(40),
       driver_id: driverId, eta: inMinutes(25), delay_min: 0, at_risk: false, picked_up_sim: null,
       delivered_sim: null, distance_m: null,
       offer: { assignment_id: this.orderCount, expires_at: new Date(Date.now() + this.offerMs).toISOString() },

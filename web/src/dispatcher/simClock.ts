@@ -35,6 +35,11 @@ const timeFormat = new Intl.DateTimeFormat("en-GB", {
   minute: "2-digit",
   second: "2-digit",
 });
+const clockFormat = new Intl.DateTimeFormat("en-GB", {
+  timeZone: "Asia/Kolkata",
+  hour: "2-digit",
+  minute: "2-digit",
+});
 const dateFormat = new Intl.DateTimeFormat("en-GB", {
   timeZone: "Asia/Kolkata",
   weekday: "short",
@@ -43,4 +48,5 @@ const dateFormat = new Intl.DateTimeFormat("en-GB", {
 });
 
 export const formatSimTime = (ms: number): string => timeFormat.format(ms);
+export const formatSimClock = (ms: number): string => clockFormat.format(ms);
 export const formatSimDate = (ms: number): string => dateFormat.format(ms);

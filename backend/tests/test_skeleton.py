@@ -1,12 +1,8 @@
-"""Health on the running stack (`docker compose up`), and schema and seed on the test database."""
-
-import os
+"""Health, schema and seed, on the test database."""
 
 import asyncpg
-import httpx
 import pytest
-
-BASE_URL = os.environ.get("BASE_URL", "http://localhost:8000")
+from fastapi.testclient import TestClient
 
 EXPECTED_TABLES = {
     "sim_clock", "zones", "drivers", "location_history",
@@ -14,8 +10,8 @@ EXPECTED_TABLES = {
 }
 
 
-def test_health_reads_database() -> None:
-    response = httpx.get(f"{BASE_URL}/health", timeout=5)
+def test_health_reads_database(client: TestClient) -> None:
+    response = client.get("/health")
     assert response.status_code == 200
     body = response.json()
     assert body["ok"] is True

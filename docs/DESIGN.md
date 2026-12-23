@@ -2,8 +2,8 @@
 
 How the console looks, moves and speaks. `docs/brief.txt` and `CONTRACTS.md` win over this file.
 
-- **[TONIGHT]**: build now. Map page and driver page only.
-- **[TOMORROW]**: a plan. Do not build any of it tonight, not even an empty version.
+- **[BUILT]**: in the code now: the map page with orders, and the driver page.
+- **[LATER]**: a plan. Do not build any of it yet, not even an empty version.
 
 ## 1. The idea
 An order that needs you is an Indian kilometre stone: white, with a round top and a painted cap.
@@ -18,59 +18,64 @@ Rules that follow from it:
 4. **Errors are ink, not red.** A lost connection is not a late order.
 5. **Real data only.** If the page does not know a number, it shows "–" or says so.
 
-**How tonight's version says "Chennai roads" without orders:** the roads are the strongest part of the map, each zone has a
-sign board with its free drivers, the driver counts are laid out like a road distance sign, the map scale is a kerb, and the
-phone is one big kilometre stone with a kerb that counts down. Each of these shows a real number.
+**Look:** soft 8 px corners, thin soft-grey edges around boards and controls, and one soft shadow under what floats over the map.
+Stones and kerbs keep their 2 px ink: they are the road-sign idea.
 
-## 2. Tokens [TONIGHT]
+## 2. Tokens [BUILT]
 Put these in one shared file, `web/src/theme.css`, imported by `main.tsx`. Both pages use only these. Drawing code reads the same hex values from `palette.ts`.
 
 ```css
 :root {
-  --ink: #1c2326;      /* text, main buttons, errors, borders of boards */
+  --ink: #1c2326;      /* text, main buttons, errors, stones and kerbs */
   --slate: #4f5b61;    /* second text, offline drivers, zone borders, past trail */
   --free: #006b3f;     /* driver is free */
   --busy: #0b4ea2;     /* driver has an offer or a job; planned route */
   --decide: #f5b700;   /* you, at this screen, must decide */
   --late: #b3121a;     /* late, or will be late */
-  --asphalt: #30363a;  /* deadline strip only (tomorrow) */
+  --asphalt: #30363a;  /* deadline strip only (later) */
   --white: #ffffff;    /* page, boards, stone faces */
   --land: #eef0ee;     /* map ground, phone page behind the stone */
-  --water: #d3dbdd;    /* map water */
-  --road: #b4bcbf;     /* main roads on the map */
-  --road-small: #cdd3d5; /* small roads; thin rules between rows */
+  --water: #cbe0ef;    /* map water, a soft pale blue */
+  --road: #a6b0b5;     /* main roads on the map */
+  --road-small: #cdd3d5; /* small roads */
   --rest: #e3e7e7;     /* disabled button, hovered row or outlined button */
   --ink-hover: #38434a;
   --ink-press: #0e1214;
+  --line: #d5dadc;        /* around boards and panels, rules between rows */
+  --line-strong: #7c878d; /* around controls: inputs and outlined buttons */
 
   --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px; --space-6: 24px;
-  --corner: 4px;                       /* every button, input, board */
-  --rule: 1px solid var(--road-small); /* between rows and areas */
-  --edge: 2px solid var(--ink);        /* boards, stones, outlined buttons, inputs */
-  --shadow-panel: -4px 0 12px rgb(28 35 38 / 0.18); /* right panel only (tomorrow) */
+  --corner: 8px;                        /* every button, input, board and panel */
+  --rule: 1px solid var(--line);
+  --control-edge: 1px solid var(--line-strong);
+  --stone-edge: 2px solid var(--ink);   /* stones and kerbs: the road-sign idea */
+  --shadow: 0 2px 10px rgb(28 35 38 / 0.18); /* only on things that float over the map */
   --font: "Overpass Variable", "Segoe UI", "Noto Sans", sans-serif;
 }
 ```
 
-Contrast, calculated with the WCAG formula. Text needs 4.5, marks need 3.0.
+Contrast, calculated with the WCAG formula. Text needs 4.5, marks and the edges of controls need 3.0.
 
-| Colour | white | land | water | main road | small road | Use |
-|---|---|---|---|---|---|---|
-| ink | 15.9 | 13.9 | 11.3 | 8.3 | 10.5 | text anywhere |
-| slate | 7.0 | 6.1 | 5.0 | 3.6 | 4.6 | text on white, land, water; marks anywhere |
-| free | 6.6 | 5.8 | 4.7 | 3.4 | 4.4 | mark |
-| busy | 8.0 | 7.0 | 5.7 | 4.2 | 5.3 | mark, line |
-| late | 7.0 | 6.1 | 5.0 | 3.6 | 4.6 | mark; text on white only |
-| decide | 1.8 | 1.6 | 1.3 | 1.1 | 1.2 | always with a 1.5–2 px ink edge |
+| Colour | white | land | water | main road | small road | rest | Use |
+|---|---|---|---|---|---|---|---|
+| ink | 15.9 | 13.9 | 11.7 | 7.2 | 10.5 | 12.8 | text anywhere |
+| slate | 7.0 | 6.1 | 5.1 | 3.2 | 4.6 | 5.6 | text on white, land, water, rest; marks anywhere |
+| free | 6.6 | 5.8 | 4.9 | 3.0 | 4.4 | 5.3 | mark |
+| busy | 8.0 | 7.0 | 5.9 | 3.6 | 5.3 | 6.4 | mark, line |
+| late | 7.0 | 6.1 | 5.1 | 3.1 | 4.6 | 5.6 | mark; text on white only |
+| line-strong | 3.7 | 3.2 | 2.7 | 1.7 | 2.4 | 3.0 | edge of a control, only on white and land |
+| line | 1.4 | 1.2 | 1.0 | 1.6 | 1.1 | 1.1 | decoration only: boards and rules |
+| decide | 1.8 | 1.6 | 1.3 | 1.2 | 1.2 | 1.4 | always with an ink edge |
 
-Other pairs: ink on yellow 8.9. White on green 6.6, on blue 8.0, on red 7.0, on asphalt 12.3. Slate on disabled grey 5.6.
+Other pairs: ink on yellow 8.9. White on green 6.6, on blue 8.0, on red 7.0. Slate on disabled grey 5.6.
+The sea and the busy blue are 5.9 apart, so they cannot be confused.
 Red on asphalt is only 1.8, so on the strip red is always inside a white shape. All driver markers have a white edge as well.
 
 **Colour blindness.** Simulated (Machado matrices): the free green and late red become close for protan vision (distance 13.5,
 against 100 for normal vision) and are easier for deutan vision (31.5). So colour alone would fail. A free driver is a
 small disc; a late driver is an arrow cut by a white band. They never share a shape.
 
-## 3. Font [TONIGHT]
+## 3. Font [BUILT]
 - **Overpass**, from the npm package `@fontsource-variable/overpass`, version **5.3.1**, licence OFL-1.1 (free, may be self-hosted). It was drawn after US road-sign lettering. Indian signs use Transport Medium (IRC:67); Overpass is the free road-sign font we chose, not a copy of the Indian one.
 - Add `import "@fontsource-variable/overpass";` to `main.tsx`. Family name: `Overpass Variable`. Vite serves the files from our own server.
 - **No own subset.** The package is already split by script, and the browser only loads the Latin file (39 KB). It has the `tnum` feature (checked), and `×`, `…`, `–`, `−`.
@@ -81,19 +86,20 @@ small disc; a late driver is an arrow cut by a white band. They never share a sh
 |---|---|---|
 | Dispatcher small: table heads, hints, latency | 13 / 18 | 400, heads 600 |
 | Dispatcher text, table numbers, buttons | 15 / 20 | 400, numbers and buttons 600 |
+| Dispatcher titles (section, panel, order status) | 17 / 22 | 700 |
 | Dispatcher header sentence, clock time | 20 / 24 | 600 |
 | Driver small: hints, coordinates | 16 / 22 | 400 |
 | Driver text | 18 / 24 | 400, values 600 |
 | Driver cap title, buttons, second facts | 22 / 26 | 700 |
 | Driver one giant number | 56 / 56, its unit 24 | 700 |
 
-Sentence case everywhere. No all-caps, no letter spacing, no text below 13 px.
+Sentence case everywhere. No all-caps, no letter spacing, no text below 13 px. Three clear steps: 17 title, 15 body, 13 small.
 
 ## 4. Shapes
 All shapes are SVG path strings in one file, `web/src/shapes.ts`. The map (`new Path2D(d)` on a canvas), the table heads and the
 phone all draw from the same strings, so they cannot disagree. Parts are painted in the order given.
 
-### 4.1 Driver markers [TONIGHT, except the late and selected ones]
+### 4.1 Driver markers [BUILT]
 Grid 32×32, centre (16,16). "White edge" is part of the shape. Draw at 2× and call `addImage(name, data, { pixelRatio: 2 })`.
 A disc of radius r: `M{16-r} 16a{r} {r} 0 1 0 {2r} 0a{r} {r} 0 1 0 {-2r} 0Z`. A diamond of half-size h: `M16 {16-h}L{16+h} 16L16 {16+h}L{16-h} 16Z`.
 
@@ -104,16 +110,16 @@ A disc of radius r: `M{16-r} 16a{r} {r} 0 1 0 {2r} 0a{r} {r} 0 1 0 {-2r} 0Z`. A 
 | Busy | `M16 4L25 26L16 21L7 26Z` stroked 4 px white with round joins, then filled blue | yes, north is up |
 | Busy, direction unknown | disc 11 white, disc 9 blue, disc 3.5 white | no |
 | Offline (any status) | disc 10 white; line `M7 25L25 7` white 7 px; disc 6.5 white with 3 px slate stroke; line `M8 24L24 8` slate 3 px | no |
-| Late [TOMORROW] | busy arrow in red, then white band `M9 15.5H23V18.5H9Z` | yes |
-| Late, direction unknown [TOMORROW] | disc 11 white, disc 9 red, white "!" `M14.5 9.5H17.5V17.5H14.5ZM14.5 19.5H17.5V22.5H14.5Z` | no |
-| Selected ring [TOMORROW] | disc 14.5 stroked 3 px white, disc 14 stroked 2 px ink; drawn under the marker | no |
+| Late (busy, and its order is late) | busy arrow in red, then white band `M9 15.5H23V18.5H9Z` | yes |
+| Late, direction unknown | disc 11 white, disc 9 red, white "!" `M14.5 9.5H17.5V17.5H14.5ZM14.5 19.5H17.5V22.5H14.5Z` | no |
+| Selected ring (driver of the open order) | disc 14.5 stroked 3 px white, disc 14 stroked 2 px ink; drawn under the marker | no |
 
 - Offline wins over every other state, because the position is old. A late order of an offline driver still shows in the list and on the strip.
 - Draw order: offline 0, free 1, busy 2, offered 3, late 4 (`symbol-sort-key`; higher is on top).
 - One size at every zoom.
 - The unknown-direction mark is a dot, not the bar the panel wanted. A disc with a bar looks like the No Entry sign.
 
-### 4.2 The kilometre stone [TOMORROW on the dispatcher page]
+### 4.2 The kilometre stone [small stone BUILT, full stone LATER]
 - **Full stone, 72×40.** Outline `M1 39V17Q1 1 17 1H55Q71 1 71 17V39Z`, white fill, 1.5 px ink edge. The cap fills y 0–12 inside the outline. Two centred lines at 13 px: order ID (700, baseline y 24) and the fact (400, baseline y 36).
 - **Small stone, 24×24.** Outline `M1 23V11Q1 1 11 1H13Q23 1 23 11V23Z`, cap y 0–16.
 - **Needs a driver:** yellow cap, ink ring in the cap (an empty seat). Small: centre (12,8.5), radius 3.5, stroke 2. Full: centre (36,6.5), radius 3, stroke 1.5.
@@ -121,11 +127,11 @@ A disc of radius r: `M{16-r} 16a{r} {r} 0 1 0 {2r} 0a{r} {r} 0 1 0 {-2r} 0Z`. A 
 - If an order is both without a driver and past its deadline, it stays yellow, because you must act. Its words say "8 past due".
 - An order that is on time never gets a stone.
 
-### 4.3 The phone stone [TONIGHT]
-The width of the page minus 12 px on each side (336 at 360). 2 px ink edge, top corners 40 px, bottom corners 4 px, white face. Cap 72 px high, its colour is the driver's state (section 7.2).
+### 4.3 The phone stone [BUILT]
+The width of the page minus 12 px on each side (336 at 360). 2 px ink edge, top corners 40 px, bottom corners 8 px, white face. Cap 72 px high, its colour is the driver's state (section 7.2).
 The cap mark is the marker shape from 4.1 in one colour, 32 px, without its white edge: disc 7, diamond 11, or arrow. White on green and blue, ink on yellow. A yellow or white cap has a 2 px ink line under it.
 
-### 4.4 The kerb [TONIGHT]
+### 4.4 The kerb [BUILT]
 Bands of ink and white, starting with ink at the left. **The left end is always "now" or "here".** What is left is drawn; it slides left as time or road is used up.
 
 | Kerb | Height | One band |
@@ -133,43 +139,44 @@ Bands of ink and white, starting with ink at the left. **The left end is always 
 | Phone, time to answer | 12 | 5 seconds (30 s = 6 bands) |
 | Phone, road left on this leg | 12 | 500 m; if the leg is over 15 km, 5 km |
 | Map scale | 8 | one fifth of the distance written next to it |
-| Deadline strip [TOMORROW] | 8 | 5 simulated minutes |
+| Deadline strip [LATER] | 8 | 5 simulated minutes |
 
 **Build of the phone kerb:** an outer box with `overflow: hidden` and a 2 px ink line at the bottom. Inside, a full-width piece with
 a 2 px ink border and `repeating-linear-gradient(90deg, ink 0 b, white b 2b)`, where `b` is the band as a percentage of the full length.
 Move it with `transform: translateX(-used%)`. Its right border shows where the kerb ends. Do not use `scaleX`: it would change the band size.
 Full leg = `remaining_m / (1 - progress)`. When it is not known, or the driver has arrived, show no kerb.
 
-## 5. Components [TONIGHT]
+## 5. Components [BUILT]
 - **Header (dispatcher), 48 px.** White, one rule under it. No dark bar.
-- **Connection mark:** an unbroken ink line, 20×4 px, for live; the same line with a 6 px gap in the middle while connecting or reconnecting. Words next to it. While reconnecting, the whole item is white on ink. Not green: green means a free driver.
-- **Table:** no outer border and no stripes. Rows 32 px with a rule between them. Names left, numbers right. The first line under the head is not special; the last row, "All drivers", has a 2 px ink line above it and weight 600.
-- **Zone board:** white, 2 px ink edge, 4 px corners, padding 4×8, 15/20 weight 600. Name left, "12 free" right, 16 px gap. No shadow. `pointer-events: none` tonight.
-- **Buttons.** Dispatcher: 32 px high, padding 0 12. Phone: 64 px in the dock, 56 px in the page. Corners 4 px.
+- **Connection mark:** an unbroken ink line, 20x4 px, for live; the same line with a 6 px gap in the middle while connecting or reconnecting. Words next to it. While reconnecting, the whole item is white on ink. Not green: green means a free driver.
+- **Table:** no outer border and no stripes. Rows 24 px with a rule between them. Names left, numbers right. The last row, "All drivers", has a `--line-strong` line above it and weight 600.
+- **Zone board:** white, `--shadow`, 8 px corners, padding 2x8, 13/18. Name 700, "12 free" 400, 8 px gap. It sits 6 px inside the top left corner of the visible part of its zone, and is hidden when that part cannot hold it. `pointer-events: none`.
+- **Buttons.** Dispatcher: at least 36 px high, padding 0 12. Phone: 64 px in the dock, 56 px in the page. Corners 8 px.
 
 | State | Main (ink) | Outlined |
 |---|---|---|
-| Normal | ink, white text | white, 2 px ink edge, ink text |
+| Normal | ink, white text | white, 1 px `--line-strong` edge, ink text |
 | Hover | `--ink-hover` | `--rest` fill |
 | Pressed | `--ink-press` | `--road-small` fill |
 | Focus | 3 px ink outline, 2 px away from the button (white outline when on ink) | same |
 | Disabled | `--rest`, slate text, no edge, default cursor | same |
-| Working | disabled, and the words change ("Taking over…") | same |
+| Working | disabled, and the words change ("Assigning…") | same |
 
-- **Inputs:** white, 2 px ink edge, padding 12, same focus as buttons. The label is above and always visible.
-- **Notice:** the same board as a zone board, padding 8×12. No coloured side stripe. An error starts with an ink "!" mark (16 px) and weight 600. A notice with an action has an outlined button on the right.
+- **Inputs:** white, 1 px `--line-strong` edge (ink when wrong), 36 px high on the dispatcher page, same focus as buttons. The label is above and always visible. The error is under the field, with the ink "!" mark.
+- **Notice:** a white board with a 1 px `--line` edge, padding 12x16, `--shadow` when over the map. No coloured side stripe. An error starts with an ink "!" mark (16 px) and weight 600. A notice with an action has an outlined button on the right.
 - **Empty and loading:** one plain sentence in the place where the content will be. No spinner, no grey blocks, no drawing.
-- **Zoom buttons and attribution (MapLibre):** 32 px, white, 1 px ink edge, 4 px corners, no shadow. The attribution text stays; the licence needs it.
-- **Tab icon:** the small stone with a yellow cap, replacing the blue circle in `index.html`.
+- **Zoom buttons and attribution (MapLibre):** 32 px, white, `--line` edge, 8 px corners, `--shadow`. The attribution text stays; the licence needs it.
+- **Tab icon:** the small stone with a yellow cap.
+- **Shadow:** only on what floats over the map: zone boards, pins, zoom buttons, attribution, notices and the right panel.
 
-## 6. Motion [TONIGHT]
+## 6. Motion [BUILT]
 | What | How |
 |---|---|
 | Markers move | as today: 1250 ms, straight, new data at most every 33 ms, 500 ms when nothing moves |
 | Arrows turn | 300 ms, linear, the short way round |
 | Phone kerb | moves every 200 ms with the timer, no transition |
 | Header numbers, table | change at once, twice a second; zone counts once a second |
-| Right panel [TOMORROW] | slides in over 120 ms, ease-out; closes at once |
+| Right panel | appears and closes at once |
 | Everything else | does not move. No pulse, no fade-in, no flashing |
 
 **Direction of a busy arrow.** The contract sends no heading to this page, so we calculate it from positions. Each driver keeps `anchor`, `heading` and `candidate`:
@@ -185,35 +192,37 @@ This stops one bad GPS reading (20–80 m off) from spinning an arrow. Calculate
 Unit tests: straight road, a 90° turn, a U-turn, standing still with noise, one 80 m spike, a jump.
 
 **Map layer:** one `symbol` layer. `icon-allow-overlap: true`, `icon-ignore-placement: true`, `icon-rotation-alignment: "map"`, `icon-rotate` from the data. No text in it, so no font files are needed. Add the images again on every `style.load`.
-**Reduced motion** (`prefers-reduced-motion`): markers step to each new point, arrows snap, the countdown kerb moves once a second, the panel appears at once.
+**Reduced motion** (`prefers-reduced-motion`): markers step to each new point, arrows snap, the countdown kerb moves once a second.
 **Budget:** 95% of frames under 20 ms with 50 drivers on the demo laptop. Measured on 23 Dec: 95% under 6.2 ms, still and panning, slowest 12.1 ms. Update latency must not be worse than before. If the symbol layer is slower than the circles, keep the circles and say so.
 
-## 7. Screens tonight
-### 7.1 Map page [TONIGHT]
+## 7. Screens
+### 7.1 Map page [BUILT]
 ```
-0        320                                                                1366
-| Fleet Dispatch Console | 50 of 50 drivers online. 31 free. | Simulated time 09:13:36 ... | === Live | 48
-|------------------------|---------------------------------------------------------------|
-| Drivers by zone        |        [North Zone    12 free] |                        [+]    |
-|          O  <>  ^  %   |                                |                        [-]    |
-| North   12   1  4  0   |        [Central Zone   9 free] |                               | 720
-| Central  9   0  6  1   |                                |                               |
-| South    6   0  3  0   |        [South Zone     6 free] |                               |
-| OMR      4   1  3  0   |                                |                               |
-| All     31   2 16  1   |        [OMR Zone       4 free] |                               |
-| Update latency         |  # # # 3 km                                      attribution  |
+0        320                                                          1366
+| Fleet Dispatch Console | 2 orders need a driver. 3 will be late. | clock | Live | 48
+|------------------------|------------------------------------------------------|
+| Orders  [Create order] |          |North Zone 12 free      |          [+]    |
+|  Needs a driver     2  |          |                        |          [-]    |
+|  # O00012    due in 20 |          |Central Zone 9 free     |                 | 720
+|  Will be late       3  |          |South Zone 6 free       |                 |
+|  On time           31  |          |OMR Zone 4 free         |                 |
+| Drivers by zone        |          |                        |                 |
+| Update latency         |                                                      |
+| 50 of 50 drivers online| # # # 3 km                             attribution   |
 ```
 
-**Header:** title in the first 320 px (15 px, 600, padding-left 16). Then the sentence at 20 px. Then, pushed right, the clock, 24 px gap, and the connection (at least 116 px wide). Keep `<span class="figure">50 <small>of 50 drivers online</small></span>` with the full stop outside it: `check-resilience.mjs` and a test read it.
+**Header:** title in the first 320 px (15 px, 700, padding-left 16). Then the sentence at 20 px: "2 orders need a driver. 3 will be late.", or "Every open order has a driver and none is late." Then, pushed right, the clock, 24 px gap, and the connection (at least 116 px wide).
 
-**Left column, 320 px, padding 16:**
-1. *Drivers by zone.* One table that is also the key to the map. Columns: name (takes the rest), Free 46, Offered 54, Busy 46, Offline 50. Each head has the marker shape (22 px) above its word. A zero is slate, weight 400, so the numbers that matter stand out. Zones run north to south, as on the map: sort by the north edge of the polygon. This is the layout of an Indian distance sign (IRC:67): names left, numbers right on the same line. Hint under it: "Offline means no GPS for 10 seconds."
-2. *Update latency.* p50 and p95 on one line (13 px words, 15 px numbers), then the hint line.
-3. The rest of the column stays white. Tomorrow's orders go there. Do not fill it and do not write "0 orders".
+**Left column, 320 px, padding 16, top to bottom:**
+1. *Orders* (section 8). It takes the height that is left and scrolls inside.
+2. *Drivers by zone.* One table that is also the key to the map. Columns: name (takes the rest), Free 46, Offered 54, Busy 46, Offline 50. Each head has the marker shape (18 px) above its word. A zero is slate, weight 400. Zones run north to south, sorted by the north edge of the polygon (the layout of an Indian distance sign, IRC:67). Hint: "Offline means no GPS for 10 seconds."
+3. *Update latency.* Title, p50 and p95 on one line, then the hint line.
+4. "50 of 50 drivers online. 31 free." The `<span class="figure">` stays: `check-resilience.mjs` and a test read it.
 
-**Zone counts** are made in the page, once a second: take each driver's last position, find the first zone polygon that contains it, and count by state. `/api/zones/summary` and `zone_id` exist in the contract, but the first is not built yet and `locations` has no zone. Drivers outside every zone, or without a position, go in a row "No zone", shown only when it is above 0. So the rows always add up to "All drivers". An empty polygon contains nobody and must not crash.
+**Zone counts** are made in the page, once a second: take each driver's last position, find the first zone polygon that contains it, and count by state. `/api/zones/summary` and `zone_id` exist in the contract, but `locations` has no zone. Drivers outside every zone, or without a position, go in a row "No zone", shown only when it is above 0. So the rows always add up to "All drivers". An empty polygon contains nobody and must not crash.
 
 **Map:**
+- *Opening view:* fitted to all zones with 16 px padding, once, when the zones first load. After that the view is the dispatcher's.
 - *Street map colours.* Change the loaded style once, next to `withoutRoadShields`:
 
 | Layers in the `positron` style | Change |
@@ -227,32 +236,34 @@ Unit tests: straight road, a 90° turn, a U-turn, standing still with noise, one
 | all labels (`symbol` layers) | text `--slate`, white halo 1 px without blur |
 | `label_other` | also 12 px and no capitals |
 
-  Skip a layer that does not exist, so a change at OpenFreeMap cannot break the page. Why: drivers can only be on roads, so roads are what the dispatcher reads. The unchanged style is the pale map of many other apps.
+  Skip a layer that does not exist, so a change at OpenFreeMap cannot break the page. Why: drivers can only be on roads, so roads are what the dispatcher reads.
 - *Zone borders:* solid slate, 1.5 px. No fill, no dashes.
-- *Zone boards:* HTML markers. Right edge 8 px left of the zone's west border, so a board never covers a driver. If that is outside the map, pin the left edge 12 px from the map's left side. Height: the middle of the part of the strip that is visible. Hidden when less than 40 px of the strip is visible. Update on the map's `move` event.
+- *Zone boards:* HTML markers inside their zone (section 5), updated on the map's `move` event.
+- *Order pins:* a small white board "Pickup" or "Drop-off" above an ink dot, for the open order or the order being created.
 - *Scale:* MapLibre's scale control, bottom left, restyled: five kerb bands, 1 px ink edge, the number above.
-- *Notices:* over the sea, on the right, so they cover no zone and no driver when the page opens. Top: 12 px down, 56 px from the right (beside the zoom buttons), max width 312. The street-map notice: bottom right, 52 px up, 12 px from the right, max width 340.
+- *Notices:* over the sea, on the right: 12 px down, 56 px from the right, max width 312. The street-map notice: bottom right, 52 px up, 12 px from the right, max width 340. While the panel is open, the top notice moves to the left and the others move left of the panel.
 - *Missing tiles:* a street map tile that fails is asked for again after 1, 3 and 10 seconds. Then the street-map notice shows.
 
-**Every state in the code today**
+**Every state in the code**
 
 | State | What shows |
 |---|---|
-| Connecting, no snapshot | "–" in all number cells and in the sentence; notice "Waiting for driver positions…" |
+| Connecting, no snapshot | "–" in all number cells and in the sentence; "Waiting for orders…"; notice "Waiting for driver positions…" |
 | Live | as above |
-| Reconnecting, with drivers | drivers stay where they were; notice; connection item white on ink |
+| Reconnecting, with drivers | drivers stay where they were; notice; connection item white on ink; "Connection lost. This list may be out of date." |
 | Reconnecting, never connected | notice "The server is not answering. Trying again…" |
 | Server error | notice with the server's words |
 | 0 drivers / all offline | the two existing notices |
-| Clock unknown, paused, stopped | existing words in the clock |
+| No open orders | "No open orders. Create one, or start a scenario." |
+| Clock unknown, paused, stopped | existing words in the clock; no deadline can be set while unknown |
 | Zones loading / failed / none | the "All drivers" row stays; under it the existing words; failed has "Try again" |
 | Latency: none / over 2 s | existing words. Over target is ink, weight 700, plus "Slower than the 2 second target." Not red |
 | Map loading / no WebGL | existing words, centred in the map area |
 | Street map failed | plain `--land` ground; zones and drivers still work; "Load street map" |
 
-At other widths: the left column stays 320 and the map takes the rest. Smallest supported size is 1366×768.
+At other widths: the left column stays 320 and the map takes the rest. Smallest supported size is 1366x768.
 
-### 7.2 Driver page [TONIGHT]
+### 7.2 Driver page [BUILT]
 ```
 | Arun K  D0001            === Online |  48, sticky, white, rule
 |  /-------------------------------\  |  12 margin
@@ -300,27 +311,33 @@ The dock grows upward: the question, then "Yes, picked up" (outlined, full width
 
 Check at 360×640: with no notice, the offer's number, both bold facts and the dock are visible without scrolling. Also check 320 px width: no sideways scroll.
 
-## 8. Screens tomorrow [TOMORROW]
-**Frame:** header 48; left column 320; map 1046×608; right panel 320×608 over the map, with the only shadow; strip 1366×112 at the bottom.
-The panel shows one thing at a time and has a title and "Close" (Escape works). When a panel opens, the zoom buttons move left of it.
+## 8. Orders and the right panel
+**Frame:** header 48; left column 320; map takes the rest; right panel 320 wide, floating over the map with 8 px around it and the shadow. The deadline strip (later) goes at the bottom.
+The panel shows one thing at a time and has a title and "Close" (Escape works, and first cancels map picking). Focus moves to the title, and back to where it came from on close. The zoom buttons and attribution move left of it.
 
-**Header sentence:** "2 orders need a driver. 3 will be late." If both are 0: "Every open order has a driver and none is late." The online count moves to the bottom of the left column with the key.
+**[BUILT]**
 
 | Screen | Layout | Filled from | Empty / error |
 |---|---|---|---|
-| **Orders** (left column) | Three groups, headings stay visible with their counts: Needs a driver (nearest deadline first), Will be late (worst first), On time (least spare first). Rows 40 px: small stone (first two groups only), ID, driver ID or zone name, and the fact right: "due in 20", "12 late", "14 spare". Order holds while the pointer or focus is inside; then "2 changes waiting". Orders delayed by one incident sit under one line: "I00003, traffic: 4 orders". At the bottom, 88 px: marker key with counts, latency, "Create order" | `snapshot.orders`, `order.*` events, `deadline`, `eta`, `status`, `zone_id`; the simulated clock | "No open orders. Create one, or start a scenario." Lost connection: list stays, header says so |
-| **Create order** (panel) | "Pickup" and "Drop-off": press the button, click the map, or type coordinates. "Deliver by": time, plus +30, +45, +60 min. Straight-away text errors under each field | `POST /api/orders`; shows the new `id` | 422: the server's message next to the button; the form keeps its values |
-| **Order** (panel) | Stone facts, status in words, driver, times. Actions: Assign or Cancel | `Order`, `offer.expires_at` | 409: the panel stays open and says who was not free |
-| **Top 3 suggestions** (in Order) | Three lines, not cards: rank, driver ID and name, "6.5 min to pickup, 2.1 km, 22 spare", reason, "Assign". Pointing at a line rings that driver. A label says who ranked them: "AI" or "Nearest driver rule" | `POST …/suggestions`; name from `snapshot.drivers` | "No free driver is online." Fallback: "AI did not answer. Ranked by nearest driver." |
-| **Zone view** (panel) | Click a board. Drivers by state and orders by status, two short tables; will-be-late first. The four-zone driver table from tonight moves here, above | `/api/zones/summary` | "No open orders in North Zone." Error: message and "Try again" |
-| **Driver** (panel and map) | Name, ID, state, current order, last seen. Route: 5 px blue with a white edge, solid. Last 30 minutes: 3 px slate, dashed 2–2, under the route. "Trail: last 30 simulated minutes" | `/drivers/{id}`, `/route`, `/trail?minutes=30` | "No route now." "No movement in the last 30 minutes." |
-| **Copilot** (panel) | One input at the bottom, answers above. IDs in an answer are links that select the driver or order. Under each answer: "From live data at 09:13:36" and the tools used | `POST /api/copilot`: `answer`, `ids`, `tool_calls`, `source`, `sim_now` | Rejected: the server's sentence, not styled as an error. Fallback is labelled |
-| **Incidents** (panel) | Newest first: type in words, place text, "about 15 min", driver, time. Open one: the raw note in quotes, and old and new ETA of its orders. On the map: a white 20 px square board with an ink "!" | `snapshot.incidents`, `incident.created`, `order.eta_updated` | "No incidents reported." |
+| **Orders** (left column) | Three groups with counts; headings stay visible: Needs a driver (nearest deadline first), Will be late (worst first), On time (least spare first). Rows 44 px in two lines: small stone (first two groups only), ID, driver ID, fact right ("due in 20", "8 past due", "12 late", "14 spare", "No ETA yet"); drop-off name under them | `snapshot.orders`, then `order.*` events; the late rule of CONTRACTS.md 2.1 against the page's simulated clock | "No open orders. Create one, or start a scenario." Lost connection: list stays with a hint |
+| **Create order** (panel) | "Pickup" and "Drop-off": type "lat, lng", or "Pick on map" and click. "Deliver by": time, plus +30, +45, +60 min | `POST /api/orders` | Errors under each field; the server's message under the button; values are kept |
+| **Order** (panel) | Status in words, offer countdown in real seconds, pickup, drop-off, driver, times. "Assign to D0007" above the list of online free drivers, nearest first in a straight line (at most 20 listed; a click on a free driver on the map also picks). "Cancel order" while not assigned | `Order`, `offer.expires_at` | 409 and other refusals: the panel stays open with the server's words and what to do next |
+
+**[LATER]**
+
+| Screen | Layout | Filled from | Empty / error |
+|---|---|---|---|
+| Order list additions | Order holds while the pointer or focus is inside, then "2 changes waiting". Orders delayed by one incident sit under one line: "I00003, traffic: 4 orders" | `incidents[].affected_order_ids` | – |
+| **Top 3 suggestions** (in Order) | Three lines: rank, driver ID and name, "6.5 min to pickup, 2.1 km, 22 spare", reason, "Assign". Pointing at a line rings that driver. A label says who ranked them: "AI" or "Nearest driver rule" | `POST …/suggestions` | "No free driver is online." Fallback: "AI did not answer. Ranked by nearest driver." |
+| **Zone view** (panel) | Click a board. Drivers by state and orders by status, two short tables; will-be-late first | `/api/zones/summary` | "No open orders in North Zone." Error: message and "Try again" |
+| **Driver** (panel and map) | Name, ID, state, current order, last seen. Route: 5 px blue with a white edge. Last 30 minutes: 3 px slate, dashed 2–2, under the route | `/drivers/{id}`, `/route`, `/trail?minutes=30` | "No route now." "No movement in the last 30 minutes." |
+| **Copilot** (panel) | One input at the bottom, answers above. IDs in an answer are links. Under each answer: "From live data at 09:13:36" and the tools used | `POST /api/copilot` | Rejected: the server's sentence, not styled as an error. Fallback is labelled |
+| **Incidents** (panel) | Newest first. Open one: the raw note in quotes, and old and new ETA of its orders. On the map: a white 20 px square board with an ink "!" | `snapshot.incidents`, `incident.created`, `order.eta_updated` | "No incidents reported." |
 
 Late driver tags on the map: at most 5 white boards, "12 late", worst first. The others keep their red arrows, and all are in the list.
 Notes, names and AI text are untrusted: show them as text, never as HTML.
 
-### 8.1 Deadline strip [TOMORROW]
+### 8.1 Deadline strip [LATER]
 An asphalt road with a thin kerb as its time scale. 1366×112, from the top: kerb 8, gap 4, stone lane 40, gap 4, stone lane 40, tick lane 16. Both are used: the road carries the orders, the kerb measures them. The kerb stays 8 px high so it does not beat the stones.
 
 - **Scale:** 12 px per simulated minute, so one kerb band is 60 px. "Now" is a post at x = 160, 6 px wide, banded, full height, with "Now" beside it. About 100 minutes ahead are visible. A time label ("09:30") every 30 minutes in the tick lane.
@@ -336,14 +353,14 @@ An asphalt road with a thin kerb as its time scale. 1366×112, from the top: ker
 - **Motion:** one parent moves left in whole pixels, at most 4 times a second. Paused clock: it stands still. Every stone is a button; the small ones are 24×24, the smallest allowed target.
 - **Empty:** the road, the kerb and "No open deadlines."
 
-### 8.2 Missing from the contract (tell Manish before changing it)
-1. No list of orders per incident after a page reload. `order.eta_updated` has `incident_id`, but the snapshot does not. Grouping by incident then only works for events seen since the page opened.
-2. No street or place names for pickup and drop-off, only coordinates.
-3. No times on the trail line, so we cannot label points on it.
-4. `at_risk` means `eta > deadline`. An order with no driver has no ETA, so it is never `at_risk`, even past its deadline. The page must check the deadline itself.
-5. No list of assignment history, so "rejected by D0007" is only known from the live event.
+### 8.2 Decided for the contract
+1. An incident carries `affected_order_ids`, also in the snapshot.
+2. Orders have `pickup_label` and `dropoff_label`: the nearest road name, or the zone name.
+3. No times on the trail line.
+4. An order with no driver is at risk once its deadline has passed.
+5. No assignment history list.
 
-## 9. Words [TONIGHT]
+## 9. Words [BUILT]
 Every text in the code stays, except these. Update tests on purpose, never by loosening them.
 
 | Where | Now | New | Why | Test that changes |
@@ -378,6 +395,8 @@ Style: short sentences, "will be late" not "at risk", minutes as "12 late", "14 
 - No new UI library. The font is the only new package; it needs one line in `DECISIONS.md`.
 
 ## 11. How it was decided
+
+This records the first round. Later the look was softened (sections 2 and 5): ink edges stayed only on stones and kerbs.
 **Votes:** dispatcher 2 (from motion and driver), critic 1 (from dispatcher), visual 1 (from critic), motion 1 (from visual), driver 0. Four of five was needed, so the judge decided.
 
 **Base:** the dispatcher's proposal. It has the clearest rule for what stands out. Added: the kerb from motion, the stone and boards from visual, the crowding rule from visual and motion, the header sentence and white marks from the critic, the phone as one stone and the early question from the driver.

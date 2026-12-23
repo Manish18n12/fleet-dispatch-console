@@ -1,5 +1,6 @@
 """FastAPI app: starts the DB pool, applies migrations, seeds, and serves the API."""
 
+import asyncio
 import logging
 import os
 from collections.abc import AsyncIterator
@@ -9,17 +10,23 @@ import asyncpg
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
-from app.api import admin, zones
+from app.api import admin, orders, zones
+from app.background import repeat
 from app.db.migrate import apply_migrations
 from app.db.pool import create_pool
 from app.db.seed import seed_if_empty
 from app.errors import add_error_handlers
+from app.services.assignment import expire_offers
+from app.services.roads import Roads
 from app.timeutil import iso
 from app.ws import dispatch, ingest
 from app.ws.hub import DispatchHub
+from app.ws.simulators import Simulators
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 log = logging.getLogger("app")
+
+EXPIRE_OFFERS_EVERY_S = 0.5
 
 
 @asynccontextmanager
@@ -31,15 +38,26 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     log.info("Migrations applied: %s. Seeded: %s", applied or "none", seeded)
     hub = DispatchHub(pool)
     await hub.start()
-    app.state.pool, app.state.hub = pool, hub
+    app.state.pool, app.state.hub, app.state.simulators = pool, hub, Simulators()
+    app.state.roads = await asyncio.to_thread(Roads.load)
+    offer_timer = asyncio.create_task(repeat(EXPIRE_OFFERS_EVERY_S, _end_expired_offers))
     yield
+    offer_timer.cancel()
+    await asyncio.gather(offer_timer, return_exceptions=True)
     await hub.stop()
     await pool.close()
 
 
+async def _end_expired_offers() -> None:
+    async with app.state.pool.acquire() as conn:
+        expired = await expire_offers(conn)
+    for offer in expired:
+        await app.state.simulators.send_offer_expired(offer)
+
+
 app = FastAPI(title="Fleet Dispatch Console", lifespan=lifespan)
 add_error_handlers(app)
-for module in (zones, admin, ingest, dispatch):
+for module in (zones, admin, orders, ingest, dispatch):
     app.include_router(module.router)
 
 

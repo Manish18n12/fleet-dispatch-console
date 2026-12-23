@@ -14,6 +14,8 @@ from fastapi.testclient import TestClient
 from app.db.migrate import apply_migrations
 from app.db.seed import seed_if_empty
 from app.main import app
+from app.services.roads import Roads
+from tests.order_helpers import Api, running_api
 
 ADMIN_URL = os.environ.get("TEST_DATABASE_URL", "postgresql://fleet:fleet@localhost:5433/fleet")
 ALL_TABLES = "sim_clock, zones, drivers, location_history, orders, assignments, incidents, events"
@@ -60,10 +62,27 @@ async def pool(test_db_url: str) -> AsyncIterator[asyncpg.Pool]:
     await pool.close()
 
 
+@pytest.fixture(scope="session")
+def roads() -> Roads:
+    return Roads.load()
+
+
+@pytest_asyncio.fixture
+async def api(
+    pool: asyncpg.Pool, roads: Roads, test_db_url: str, monkeypatch: pytest.MonkeyPatch
+) -> AsyncIterator[Api]:
+    """The whole app called over HTTP from inside the event loop, so requests can really overlap."""
+    monkeypatch.setenv("DATABASE_URL", test_db_url)
+    monkeypatch.setattr(Roads, "load", lambda: roads)  # the same file every time: load it once per session
+    async with running_api(pool) as running:
+        yield running
+
+
 @pytest.fixture
-def client(test_db_url: str, monkeypatch: pytest.MonkeyPatch) -> Iterator[TestClient]:
+def client(test_db_url: str, roads: Roads, monkeypatch: pytest.MonkeyPatch) -> Iterator[TestClient]:
     """The whole app (REST and WebSockets) running on the freshly seeded test database."""
     asyncio.run(_with_connection(test_db_url, _start_fresh))
     monkeypatch.setenv("DATABASE_URL", test_db_url)
+    monkeypatch.setattr(Roads, "load", lambda: roads)
     with TestClient(app) as test_client:
         yield test_client

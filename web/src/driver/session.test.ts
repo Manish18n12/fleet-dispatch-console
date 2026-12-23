@@ -74,7 +74,7 @@ describe("DriverSession", () => {
   it("goes through accept, picked up and delivered", async () => {
     const session = await takeOverWithOffer();
     await session.accept();
-    await until(() => expect(session.getState().leg?.progress).toBeGreaterThan(0));
+    await until(() => expect(session.getState().leg?.progress).toBeGreaterThan(0.1)); // some real metres, not a rounded-off 0
     await session.pickedUp();
     expect(phase(session)).toBe("to_dropoff");
     await session.delivered();
@@ -255,7 +255,7 @@ describe("DriverSession", () => {
     await server.start(port);
     await until(() => expect(phase(session)).toBe("idle"));
     expect(texts(session)).toContain("Accept was refused. The offer for O00001 has expired.");
-    expect(session.getState().waiting_steps).toBe(0);
+    await until(() => expect(session.getState().waiting_steps).toBe(0));
   });
 
   it("closes an unanswered offer when the server says it expired", async () => {

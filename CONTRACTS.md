@@ -101,6 +101,8 @@ CREATE TABLE orders (
   pickup        geography(Point, 4326) NOT NULL,
   dropoff       geography(Point, 4326) NOT NULL,
   zone_id       text REFERENCES zones(id),                 -- zone that contains the dropoff
+  pickup_label  text NOT NULL,                             -- nearest road name, see §2.1 "Labels"
+  dropoff_label text NOT NULL,
   created_sim   timestamptz NOT NULL,
   deadline      timestamptz NOT NULL,                      -- sim time
   status        text NOT NULL DEFAULT 'created'
@@ -144,6 +146,7 @@ CREATE TABLE incidents (
   expected_delay_min real NOT NULL CHECK (expected_delay_min BETWEEN 0 AND 240),
   raw_text           text NOT NULL,                        -- the voice note text, untrusted
   source             text NOT NULL CHECK (source IN ('llm','rule')),
+  affected_order_ids text[] NOT NULL DEFAULT '{}',         -- the orders this incident delayed (§2.4)
   sim_ts             timestamptz NOT NULL
 );
 
@@ -188,7 +191,22 @@ Driver `status` moves: `free → offered` (assign) → `busy` (accept) → `free
 `offered → free` on reject or timeout. A driver carries one order at a time.
 
 Order `status` moves: `created → assigned → picked_up → delivered`.
-`assigned → created` (driver_id cleared) on reject or timeout. `created → cancelled` by the dispatcher.
+`assigned → created` (driver_id and eta cleared) on reject or timeout. `created → cancelled` by the dispatcher.
+Every other jump is refused with 409 and changes nothing. `assigned` covers "offered" and "accepted"; pickup needs an
+accepted order (driver `busy`), so a driver can't pick up an order before answering the offer.
+
+### 1.2 Accept or timeout: only one wins
+
+Accept, reject and timeout all lock the driver row first and then change the offer only **if it is still pending**
+(`UPDATE assignments … WHERE result = 'pending'`). Whoever is second changes 0 rows and stops. The server checks for
+expired offers every 0.5 s, so an offer ends 30 to 30.5 seconds after it was made. An accept that arrives after
+`expires_at` is refused with `offer_expired`, also when the timeout has not run yet. No list of old offers is served.
+
+### 1.3 ETA
+
+`eta` = simulated time + road time left (§6.3 speeds, shortest path by length) + `delay_min`. Set on assign (to the pickup,
+then to the dropoff), again on accept, and on pickup (to the dropoff). Cleared when the order goes back to `created`.
+It stays as it is on delivery, so it can be compared with `delivered_sim`.
 
 ---
 
@@ -201,17 +219,17 @@ Order `status` moves: `created → assigned → picked_up → delivered`.
 | GET | `/api/zones/summary` | – | `[{zone_id, name, drivers: {free, offered, busy, offline}, orders: {created, assigned, picked_up, delivered, at_risk}}]` (`free`, `offered`, `busy` count online drivers only, so nobody is counted twice) | |
 | GET | `/api/drivers` | – | `[Driver]` (§2.1) | |
 | GET | `/api/drivers/{id}` | – | `Driver` + `current_order: Order\|null` | 404 |
-| GET | `/api/drivers/{id}/trail?minutes=30` | – | `{"driver_id", "from_sim", "to_sim", "line": GeoJSON LineString}` (sim time window, low-accuracy points left out) | 404, 422 if minutes not 1–120 |
+| GET | `/api/drivers/{id}/trail?minutes=30` | – | `{"driver_id", "from_sim", "to_sim", "line": GeoJSON LineString}` (sim time window, low-accuracy points left out; the line has no times per point) | 404, 422 if minutes not 1–120 |
 | GET | `/api/drivers/{id}/route` | – | `{"driver_id", "line": GeoJSON LineString\|null}` | 404 |
 | GET | `/api/route?from=lat,lng&to=lat,lng` | – | `{"line": GeoJSON LineString, "distance_m"}` (road path, used by a taken-over tab) | 422, 404 no path |
 | GET | `/api/orders?status=…` | – | `[Order]` | |
-| POST | `/api/orders` | `OrderCreate` | `Order` (201) | 422 |
-| POST | `/api/orders/{id}/assign` | `{"driver_id", "source": "manual"\|"ai"\|"rule"}` | `{"order": Order, "assignment_id", "expires_at"}` | 404, **409** `driver_not_free` / `driver_offline` / `order_not_open` |
+| POST | `/api/orders` | `OrderCreate` | `Order` (201) | 422 `invalid_request` / `deadline_passed` / `not_near_a_road` (more than 1 km from every road), 409 `scenario_ref_used` |
+| POST | `/api/orders/{id}/assign` | `{"driver_id", "source": "manual"\|"ai"\|"rule"}` | `{"order": Order, "assignment_id", "expires_at"}` | 404 `order_not_found` / `driver_not_found`, **409** `driver_not_free` / `driver_offline` / `order_not_open` |
 | POST | `/api/orders/{id}/accept` | `{"driver_id", "sim_ts"}` | `Order` | 404, 409 `offer_not_pending` / `offer_expired` |
-| POST | `/api/orders/{id}/reject` | `{"driver_id", "sim_ts"}` | `Order` | 404, 409 |
+| POST | `/api/orders/{id}/reject` | `{"driver_id", "sim_ts"}` | `Order` | 404, 409 `offer_not_pending` |
 | POST | `/api/orders/{id}/pickup` | `{"driver_id", "sim_ts"}` | `Order` | 404, 409 `bad_status` |
 | POST | `/api/orders/{id}/deliver` | `{"driver_id", "sim_ts", "distance_m"}` | `Order` | 404, 409 `bad_status` |
-| POST | `/api/orders/{id}/cancel` | – | `Order` | 404, 409 |
+| POST | `/api/orders/{id}/cancel` | – | `Order` | 404, 409 `order_not_open` |
 | POST | `/api/orders/{id}/suggestions` | `{"mode": "ai"\|"rule"}` | `Suggestions` (§2.2) | 404, 409 order not `created` |
 | POST | `/api/incidents` | `{"driver_id", "text", "sim_ts"}` | `Incident` (201) + `affected_orders: [{order_id, old_eta, new_eta}]` (rules in §2.4) | 404, 422 (text 1–1000 chars) |
 | GET | `/api/incidents` | – | `[Incident]` | |
@@ -236,15 +254,27 @@ The simulator uses REST; the driver tab uses its WebSocket queue (§4.3).
 
 // Order
 { "id": "O00012", "status": "assigned", "pickup": {…}, "dropoff": {…}, "zone_id": "Z-NORTH",
+  "pickup_label": "Anna Salai (Mount Road)", "dropoff_label": "Velachery Main Road",
   "created_sim": "…", "deadline": "…", "driver_id": "D0007", "eta": "…", "delay_min": 0,
-  "at_risk": false,                               // eta > deadline
+  "at_risk": false,                               // see "At risk" below
   "picked_up_sim": null, "delivered_sim": null, "distance_m": null,
   "offer": {"assignment_id": 31, "expires_at": "…"} | null }
 
 // Incident
 { "id": "I00003", "driver_id": "D0007", "type": "traffic", "location_text": "Anna Salai flyover",
-  "loc": {…}, "expected_delay_min": 15, "raw_text": "…", "source": "llm", "sim_ts": "…" }
+  "loc": {…}, "expected_delay_min": 15, "raw_text": "…", "source": "llm", "sim_ts": "…",
+  "affected_order_ids": ["O00012", "O00017"] }    // also in the snapshot, so it survives a page reload
 ```
+
+**Labels.** `pickup_label` and `dropoff_label` are the name of the nearest named road in our road graph
+(`simulator/data/road_names.json`, from OpenStreetMap), at most 500 m away. Without one: the name of the zone.
+
+**At risk.** Only open orders (`created`, `assigned`, `picked_up`): `at_risk` = the later of `eta` and the simulated time
+is past `deadline`. So an order with no driver has no ETA and becomes at risk when its deadline has passed. The value is true
+at the moment the JSON is made; a page that stays open checks the same rule against its own clock.
+
+**Times from drivers.** `sim_ts` in accept, reject, pickup and deliver may be old (an offline phone), but not far in the
+future (same limit as GPS, §4.1), not before the order was created, and for deliver not before the pickup: 422 `bad_sim_ts`.
 
 ### 2.2 Suggestions
 
@@ -372,12 +402,15 @@ Because event IDs commit in order (§1), every event is either `<= S` (in the sn
 Then live:
 ```jsonc
 { "type": "locations", "server_sent_at": …,                // every 250 ms, only changed drivers
-  "drivers": [ {"id": "D0001", "lat": …, "lng": …, "sim_ts": "…", "sent_at": …, "backlog": false,
-                "status": "free", "controller": "sim"} ] }
+  "drivers": [ {"id": "D0001", "lat": …, "lng": …, "sim_ts": "…", "sent_at": …, "backlog": false} ] }
 { "type": "event", "event_id": 813, "event_type": "order.assigned", "sim_ts": "…", "payload": {…} }
 { "type": "clock", "sim_now": "…", "speed": 10, "paused": false }   // each time the simulator sends one
 { "type": "ping" }                                                 // every 5 s, also when no simulator runs
 ```
+**`locations` carries no status.** Positions and events travel separately, so a position read just before an assignment
+could arrive after `order.assigned` and show the driver as free again. A driver's `status` therefore comes from one place
+only: the `snapshot`, then the order events after it (§5, last column); `controller` likewise from `driver.control`.
+
 `ping` lets the page notice a dead connection: 15 s with no message at all means reconnect. If no `clock` came for
 5 real seconds the page stops moving its simulated clock.
 After `/api/admin/reset` every open page gets a new `hello` and `snapshot` on the same socket. A `snapshot` always
@@ -449,19 +482,19 @@ A queued `accept` that arrives after `expires_at` is acked `rejected` with `offe
 
 ## 5. Event types (`events.type`)
 
-| Type | Payload |
-|---|---|
-| `order.created` | `Order` |
-| `order.assigned` | `Order` (with `offer`) |
-| `order.accepted` | `Order` |
-| `order.rejected` | `Order` (back to `created`) + `driver_id` |
-| `order.offer_expired` | `Order` (back to `created`) + `driver_id` |
-| `order.picked_up` | `Order` |
-| `order.delivered` | `Order` (`delivered_sim`, `distance_m`, on time or not) |
-| `order.cancelled` | `Order` |
-| `order.eta_updated` | `{order_id, old_eta, new_eta, incident_id}` |
-| `incident.created` | `Incident` |
-| `driver.control` | `{driver_id, controller}` |
+| Type | Payload | Driver status after it |
+|---|---|---|
+| `order.created` | `Order` | – |
+| `order.assigned` | `Order` (with `offer`) | `driver_id` → `offered` |
+| `order.accepted` | `Order` | `driver_id` → `busy` |
+| `order.rejected` | `Order` (back to `created`, so its `driver_id` is null) + `previous_driver_id` | `previous_driver_id` → `free` |
+| `order.offer_expired` | same as `order.rejected` | `previous_driver_id` → `free` |
+| `order.picked_up` | `Order` | `driver_id` stays `busy` |
+| `order.delivered` | `Order` (`delivered_sim`, `distance_m`) | `driver_id` → `free` |
+| `order.cancelled` | `Order` | – |
+| `order.eta_updated` | `{order_id, old_eta, new_eta, incident_id}` | – |
+| `incident.created` | `Incident` | – |
+| `driver.control` | `{driver_id, controller}` | – |
 
 GPS points are **not** events (too many). After a reconnect the `snapshot` gives current positions.
 
@@ -496,7 +529,8 @@ Flags override the file. Same file + same seed → same driver starts, same nois
 
 Road graph: one file, `simulator/data/chennai_graph.graphml`. The simulator reads it from its own
 folder; docker-compose mounts `./simulator/data` **read-only** into the backend at `/roads`
-(env `ROAD_GRAPH_PATH=/roads/chennai_graph.graphml`, speeds in `/roads/road_speeds.json`, §6.3). The backend uses it for `/api/route` and ETAs.
+(env `ROAD_GRAPH_PATH=/roads/chennai_graph.graphml`, speeds in `/roads/road_speeds.json`, §6.3, road names in
+`/roads/road_names.json`, §2.1). The backend uses it for `/api/route` and ETAs.
 Shortest path by edge `length` in both, so route lengths match.
 
 ### 6.1 Dispatching scenario orders (`dispatch` = `rule` or `ai`)
@@ -534,6 +568,8 @@ so an ETA matches when the simulated driver really arrives. Nobody hard-codes sp
 5. **Early ticks:** before the first `gps_batch` no driver is online, so `/suggestions` can be empty; the order simply waits for the next tick.
 6. **No acks on `/ws/ingest`:** the server sends no reply to a good `gps_batch`, `route` or `clock`; the simulator expects none and ignores `error` messages.
 7. **When a run ends:** at `duration_min`, or earlier when every scenario order is finished, but only if the simulator dispatches (`dispatch` = `rule` or `ai`). With `dispatch: none` people are working, so the shift runs its full length.
+8. **`--keep-running`:** the run has no end. After `duration_min` and after the last scenario order, drivers keep driving and taking orders until the simulator is stopped. The compose shift uses it.
+9. **A lost reply:** if the backend can't be reached (or answers 5xx) when a driver arrives, the simulator sends the pickup or delivery again on the next tick.
 
 ---
 

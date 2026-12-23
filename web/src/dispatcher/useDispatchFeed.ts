@@ -1,7 +1,7 @@
-import { useEffect, useState } from "react";
-import type { DispatchMessage } from "../contract";
+import { useCallback, useEffect, useState } from "react";
+import type { DispatchMessage, Order } from "../contract";
 import { DispatchSocket, type ConnectionStatus } from "./dispatchSocket";
-import { Fleet, type DriverPlace, type FleetCounts } from "./fleet";
+import { Fleet, type DriverSummary, type FleetCounts } from "./fleet";
 import { LatencyHistogram, RollingLatency, type LatencyStats } from "./latency";
 import { isStopped, simNowMs } from "./simClock";
 
@@ -12,7 +12,10 @@ export interface FeedView {
   status: ConnectionStatus;
   hasSnapshot: boolean;
   counts: FleetCounts;
-  drivers: DriverPlace[];
+  drivers: DriverSummary[];
+  orders: Order[];
+  /** Real time of this view, for the offer countdown. */
+  nowMs: number;
   latency: LatencyStats;
   clock: { simMs: number; speed: number; paused: boolean; stopped: boolean } | null;
   serverError: string | null;
@@ -28,15 +31,18 @@ class DispatchFeed {
     this.total.add(ms);
   });
 
-  /** Returns the function that stops it. */
-  start(onStatusChange: () => void): () => void {
+  /** `onChange` runs when the page must not wait for the next tick. Returns the function that stops it. */
+  start(onChange: () => void): () => void {
     window.__fleetLatency = { read: () => this.total.stats(), reset: () => this.total.reset() };
     const socket = new DispatchSocket({
       lastEventId: () => this.fleet.lastEventId,
-      onMessage: (message) => this.receive(message),
+      onMessage: (message) => {
+        this.receive(message);
+        if (message.type === "event" || message.type === "snapshot") onChange();
+      },
       onStatus: (status) => {
         this.status = status;
-        onStatusChange();
+        onChange();
       },
     });
     socket.start();
@@ -54,6 +60,8 @@ class DispatchFeed {
       hasSnapshot: this.fleet.hasSnapshot,
       counts: this.fleet.counts(now),
       drivers: this.fleet.places(now),
+      orders: this.fleet.orders.all(),
+      nowMs: now,
       latency: this.rolling.stats(now),
       clock: clock && {
         simMs: simNowMs(clock, now),
@@ -72,7 +80,7 @@ class DispatchFeed {
   }
 }
 
-export function useDispatchFeed(): { fleet: Fleet; view: FeedView } {
+export function useDispatchFeed(): { fleet: Fleet; view: FeedView; addOrder: (order: Order) => void } {
   const [feed] = useState(() => new DispatchFeed());
   const [view, setView] = useState(() => feed.view());
 
@@ -86,5 +94,13 @@ export function useDispatchFeed(): { fleet: Fleet; view: FeedView } {
     };
   }, [feed]);
 
-  return { fleet: feed.fleet, view };
+  const addOrder = useCallback(
+    (order: Order) => {
+      feed.fleet.orders.addIfMissing(order);
+      setView(feed.view());
+    },
+    [feed],
+  );
+
+  return { fleet: feed.fleet, view, addOrder };
 }

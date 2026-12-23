@@ -1,6 +1,7 @@
 import {
   AttributionControl,
   Map as MapLibreMap,
+  Marker,
   NavigationControl,
   ScaleControl,
   setWorkerUrl,
@@ -11,13 +12,14 @@ import {
 import "maplibre-gl/dist/maplibre-gl.css";
 // MapLibre 6 ships its worker as a separate module; this makes Vite bundle it in dev and in the build.
 import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url";
-import type { ZoneCollection } from "../contract";
+import type { LatLng, ZoneCollection } from "../contract";
 import { PALETTE } from "../palette";
-import { MARKER_GRID, MARKERS, type MarkerName, type ShapePart } from "../shapes";
+import { MARKER_GRID, MARKERS, SELECTED_RING, type MarkerName, type ShapePart } from "../shapes";
 import type { DriverFeatures } from "./fleet";
 import { roadsFirst } from "./streetStyle";
 import { TileRetry, type TileRef } from "./tileRetry";
 import { ZoneBoards, type FreeByZone } from "./zoneBoards";
+import { boundsOf } from "./zoneGeometry";
 
 setWorkerUrl(workerUrl);
 
@@ -35,10 +37,24 @@ const PLAIN_STYLE: StyleSpecification = {
 const CHENNAI: [number, number, number, number] = [80.17, 12.89, 80.32, 13.16];
 const ZONES = "fleet-zones";
 const DRIVERS = "fleet-drivers";
+const DRIVER_LAYER = "fleet-driver-markers";
+const RING = "selected-ring";
+/** How far from a marker a click still counts as a click on it. */
+const HIT_PX = 6;
+const FIT_PADDING_PX = 16;
 /** Which marker is on top where drivers overlap: the last one. */
-const DRAW_ORDER: MarkerName[] = ["offline", "free", "busy-unknown", "busy", "offered"];
+const DRAW_ORDER: MarkerName[] = ["offline", "free", "busy-unknown", "busy", "offered", "late-unknown", "late"];
 /** Markers are drawn at twice their size, so they stay sharp on dense screens. */
 const MARKER_PIXEL_RATIO = 2;
+
+/** A named point of an order, drawn on the map. */
+export interface Pin {
+  at: LatLng;
+  label: string;
+}
+
+/** A click on the map, and the driver under it if there is one. */
+export type MapClick = (at: LatLng, driverId: string | null) => void;
 
 type StreetMapEvent = { sourceId: string } | { sourceId: string; tile: { tileID: OverscaledTileID } };
 
@@ -61,10 +77,13 @@ export class FleetMap {
   private driversBusy = false;
   private basemapRequest: AbortController | null = null;
   private tileRetry: TileRetry;
+  private pins: Marker[] = [];
+  private fitted = false;
 
   constructor(
     container: HTMLElement,
     private onBasemap: (status: BasemapStatus) => void,
+    onClick: MapClick,
   ) {
     this.map = new MapLibreMap({
       container,
@@ -83,6 +102,9 @@ export class FleetMap {
     this.map.addControl(new ScaleControl({ unit: "metric" }), "bottom-left");
     this.boards = new ZoneBoards(container, (lng, lat) => this.map.project([lng, lat]));
     this.map.on("move", () => this.boards.place());
+    this.map.on("click", ({ point, lngLat }) => {
+      onClick({ lat: lngLat.lat, lng: lngLat.lng }, this.driverAt(point));
+    });
     // Fires for the plain style and again for the street map style, which starts without our layers.
     this.map.on("style.load", () => this.addOverlay());
     this.tileRetry = new TileRetry(({ sourceId, canonical }) => {
@@ -115,6 +137,14 @@ export class FleetMap {
     this.zones = zones;
     this.source(ZONES)?.setData(zones).catch(ignoreRemovedSource);
     this.boards.setZones(zones);
+    this.fitOnce(zones);
+  }
+
+  setPins(pins: Pin[]): void {
+    this.pins.forEach((pin) => pin.remove());
+    this.pins = pins.map(({ at, label }) =>
+      new Marker({ element: createPin(label), anchor: "bottom", offset: [0, 4] }).setLngLat(at).addTo(this.map),
+    );
   }
 
   setFreeByZone(free: FreeByZone): void {
@@ -140,6 +170,32 @@ export class FleetMap {
     this.tileRetry.forget();
     this.boards.remove();
     this.map.remove();
+  }
+
+  /** The first zones decide the view. Later loads leave it where the dispatcher put it. */
+  private fitOnce({ features }: ZoneCollection): void {
+    const all = features.flatMap((zone) => boundsOf(zone) ?? []);
+    if (this.fitted || all.length === 0) return;
+    this.fitted = true;
+    this.map.fitBounds(
+      [
+        [Math.min(...all.map((b) => b.west)), Math.min(...all.map((b) => b.south))],
+        [Math.max(...all.map((b) => b.east)), Math.max(...all.map((b) => b.north))],
+      ],
+      { padding: FIT_PADDING_PX, animate: false },
+    );
+  }
+
+  private driverAt({ x, y }: { x: number; y: number }): string | null {
+    if (!this.map.getLayer(DRIVER_LAYER)) return null;
+    const [hit] = this.map.queryRenderedFeatures(
+      [
+        [x - HIT_PX, y - HIT_PX],
+        [x + HIT_PX, y + HIT_PX],
+      ],
+      { layers: [DRIVER_LAYER] },
+    );
+    return hit ? String(hit.properties.id) : null;
   }
 
   private source(id: string): GeoJSONSource | undefined {
@@ -172,8 +228,16 @@ export class FleetMap {
     for (const name of DRAW_ORDER) {
       this.map.addImage(name, drawMarker(MARKERS[name]), { pixelRatio: MARKER_PIXEL_RATIO });
     }
+    this.map.addImage(RING, drawMarker(SELECTED_RING), { pixelRatio: MARKER_PIXEL_RATIO });
     this.map.addLayer({
-      id: "fleet-driver-markers",
+      id: "fleet-driver-ring",
+      type: "symbol",
+      source: DRIVERS,
+      filter: ["==", ["get", "selected"], true],
+      layout: { "icon-image": RING, "icon-allow-overlap": true, "icon-ignore-placement": true },
+    });
+    this.map.addLayer({
+      id: DRIVER_LAYER,
       type: "symbol",
       source: DRIVERS,
       layout: {
@@ -186,6 +250,16 @@ export class FleetMap {
       },
     });
   }
+}
+
+function createPin(label: string): HTMLElement {
+  const pin = document.createElement("div");
+  pin.className = "pin";
+  const name = document.createElement("span");
+  name.className = "board";
+  name.textContent = label;
+  pin.append(name, document.createElement("i"));
+  return pin;
 }
 
 function drawMarker(parts: ShapePart[]): ImageData {
