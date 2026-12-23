@@ -1,6 +1,7 @@
-import { lazy, Suspense, useEffect, useMemo, useState, type ComponentProps } from "react";
+import { lazy, Suspense, useEffect, useMemo, useState, type ComponentProps, type CSSProperties } from "react";
 import type { Incident, LatLng, Order } from "../contract";
 import Notice from "../Notice";
+import { withOrderNames } from "../orderName";
 import type { ConnectionStatus } from "./dispatchSocket";
 import CreateOrderPanel from "./CreateOrderPanel";
 import DriverPanel from "./DriverPanel";
@@ -12,6 +13,7 @@ import type { Pin } from "./fleetMap";
 import { IncidentDetail, IncidentList } from "./IncidentPanels";
 import { INCIDENT_WORDS } from "./incidentStore";
 import LatencyMeter from "./LatencyMeter";
+import { coveredEdges } from "./mapFrame";
 import OrderList from "./OrderList";
 import { groupOrders, headerSentence } from "./orderLists";
 import "./orders.css";
@@ -79,6 +81,7 @@ export default function DispatcherApp() {
       <header>
         <h1>Fleet Dispatch Console</h1>
         <p className="sentence">{view.hasSnapshot ? headerSentence(groups) : "–"}</p>
+        <LatencyMeter latency={view.latency} />
         <Clock clock={view.clock} />
         <p className={`connection ${view.status}`} role="status" aria-label="Connection">
           <i className={view.status === "live" ? "road-line" : "road-line road-line-broken"} />
@@ -104,10 +107,9 @@ export default function DispatcherApp() {
           openZoneId={selection?.kind === "zone" ? selection.id : null}
           onOpen={(id) => show({ kind: "zone", id })}
         />
-        <LatencyMeter latency={view.latency} />
         <OnlineDrivers counts={view.counts} unknown={!view.hasSnapshot} />
       </aside>
-      <main className={mainClass(selection !== null, form.picking !== null)}>
+      <main className={mainClass(selection !== null, form.picking !== null)} style={coveredStyle(selection !== null)}>
         <nav className="map-tools" aria-label="Copilot and incidents">
           <button
             type="button"
@@ -134,6 +136,7 @@ export default function DispatcherApp() {
             pins={pins}
             incidents={view.incidents}
             selectedDriverId={open.id ?? selected?.driver_id ?? (selected ? (pointed ?? chosen) : null)}
+            panelOpen={selection !== null}
             lines={open.lines}
             onClick={onMapClick}
           />
@@ -143,93 +146,98 @@ export default function DispatcherApp() {
             <Notice {...notice} />
           </div>
         )}
-        {selection?.kind === "create" && (
-          <CreateOrderPanel
-            form={form}
-            simNow={simNow}
-            onCreated={(order) => {
-              addOrder(order);
-              openOrder(order.id);
-            }}
-            onClose={() => show(null)}
-          />
-        )}
-        {selection?.kind === "order" && (
-          <OrderPanel
-            key={selection.id}
-            order={selected}
-            drivers={view.drivers}
-            simNow={simNow}
-            nowMs={view.nowMs}
-            chosen={chosen}
-            onChoose={setChosen}
-            incidentId={view.delayedBy.get(selection.id)}
-            onPoint={setPointed}
-            onOpenDriver={openDriver}
-            onOpenIncident={openIncident}
-            onClose={() => show(null)}
-          />
-        )}
-        {selection?.kind === "driver" && (
-          <DriverPanel
-            key={selection.id}
-            driverId={selection.id}
-            driver={open.driver}
-            order={open.order}
-            seenSimMs={fleet.lastSimMs(selection.id)}
-            lines={open.lines}
-            retry={open.retry}
-            onOpenOrder={openOrder}
-            onClose={() => show(null)}
-          />
-        )}
-        {selection?.kind === "zone" && (
-          <ZonePanel
-            key={selection.id}
-            zoneId={selection.id}
-            zones={zones}
-            retry={retry}
-            drivers={view.drivers}
-            orders={view.orders}
-            simNow={simNow}
-            unknown={!view.hasSnapshot}
-            delayedBy={view.delayedBy}
-            onOpenOrder={openOrder}
-            onOpenDriver={openDriver}
-            onClose={() => show(null)}
-          />
-        )}
-        {selection?.kind === "copilot" && (
-          <CopilotPanel
-            copilot={copilot}
-            drivers={view.drivers}
-            orders={view.orders}
-            zoneNames={zoneNames(zones)}
-            onOpenDriver={openDriver}
-            onOpenOrder={openOrder}
-            onClose={() => show(null)}
-          />
-        )}
-        {selection?.kind === "incidents" && (
-          <IncidentList
-            incidents={view.incidents}
-            unknown={!view.hasSnapshot}
-            onOpen={openIncident}
-            onClose={() => show(null)}
-          />
-        )}
-        {selection?.kind === "incident" && (
-          <IncidentDetail
-            key={selection.id}
-            incidentId={selection.id}
-            incident={view.incidents.find(({ id }) => id === selection.id)}
-            orders={view.orders}
-            drivers={view.drivers}
-            onOpenOrder={openOrder}
-            onOpenDriver={openDriver}
-            onBack={showIncidents}
-            onClose={() => show(null)}
-          />
+        {/* One slot for every panel: it slides in when it appears, not when its content is swapped. */}
+        {selection && (
+          <div className="panel-slot">
+          {selection?.kind === "create" && (
+            <CreateOrderPanel
+              form={form}
+              simNow={simNow}
+              onCreated={(order) => {
+                addOrder(order);
+                openOrder(order.id);
+              }}
+              onClose={() => show(null)}
+            />
+          )}
+          {selection?.kind === "order" && (
+            <OrderPanel
+              key={selection.id}
+              order={selected}
+              drivers={view.drivers}
+              simNow={simNow}
+              nowMs={view.nowMs}
+              chosen={chosen}
+              onChoose={setChosen}
+              incidentId={view.delayedBy.get(selection.id)}
+              onPoint={setPointed}
+              onOpenDriver={openDriver}
+              onOpenIncident={openIncident}
+              onClose={() => show(null)}
+            />
+          )}
+          {selection?.kind === "driver" && (
+            <DriverPanel
+              key={selection.id}
+              driverId={selection.id}
+              driver={open.driver}
+              order={open.order}
+              seenSimMs={fleet.lastSimMs(selection.id)}
+              lines={open.lines}
+              retry={open.retry}
+              onOpenOrder={openOrder}
+              onClose={() => show(null)}
+            />
+          )}
+          {selection?.kind === "zone" && (
+            <ZonePanel
+              key={selection.id}
+              zoneId={selection.id}
+              zones={zones}
+              retry={retry}
+              drivers={view.drivers}
+              orders={view.orders}
+              simNow={simNow}
+              unknown={!view.hasSnapshot}
+              delayedBy={view.delayedBy}
+              onOpenOrder={openOrder}
+              onOpenDriver={openDriver}
+              onClose={() => show(null)}
+            />
+          )}
+          {selection?.kind === "copilot" && (
+            <CopilotPanel
+              copilot={copilot}
+              drivers={view.drivers}
+              orders={view.orders}
+              zoneNames={zoneNames(zones)}
+              onOpenDriver={openDriver}
+              onOpenOrder={openOrder}
+              onClose={() => show(null)}
+            />
+          )}
+          {selection?.kind === "incidents" && (
+            <IncidentList
+              incidents={view.incidents}
+              unknown={!view.hasSnapshot}
+              onOpen={openIncident}
+              onClose={() => show(null)}
+            />
+          )}
+          {selection?.kind === "incident" && (
+            <IncidentDetail
+              key={selection.id}
+              incidentId={selection.id}
+              incident={view.incidents.find(({ id }) => id === selection.id)}
+              orders={view.orders}
+              drivers={view.drivers}
+              onOpenOrder={openOrder}
+              onOpenDriver={openDriver}
+              onBack={showIncidents}
+              onClose={() => show(null)}
+            />
+          )}
+          </div>
         )}
       </main>
     </div>
@@ -286,6 +294,12 @@ function useEscape(active: boolean, onEscape: () => void): void {
 
 function mainClass(panelOpen: boolean, picking: boolean): string {
   return [panelOpen && "with-panel", picking && "picking"].filter(Boolean).join(" ");
+}
+
+/** The CSS keeps the map's controls and signs out from under the panels with these. */
+function coveredStyle(panelOpen: boolean): CSSProperties {
+  const { top, right, left } = coveredEdges(panelOpen);
+  return { "--covered-top": `${top}px`, "--covered-right": `${right}px`, "--covered-left": `${left}px` } as CSSProperties;
 }
 
 function OnlineDrivers({ counts, unknown }: { counts: FleetCounts; unknown: boolean }) {
@@ -348,7 +362,7 @@ function mapNotice(
       ? error("Connection to the server lost. Drivers are shown where they were last seen. Reconnecting…")
       : error("The server is not answering. Trying again…");
   }
-  if (serverError) return error(`The server reported a problem: ${serverError}`);
+  if (serverError) return error(`The server reported a problem: ${withOrderNames(serverError)}`);
   if (!hasSnapshot) return info("Waiting for driver positions…");
   const incident = incidentNotice(unseenIncidents, openIncident, showIncidents);
   if (incident) return incident;

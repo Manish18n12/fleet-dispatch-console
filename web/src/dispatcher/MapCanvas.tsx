@@ -18,11 +18,13 @@ interface Props {
   pins: Pin[];
   incidents: Incident[];
   selectedDriverId: string | null;
+  /** The right panel is open, so less of the map is free. */
+  panelOpen: boolean;
   lines: MapLines;
   onClick: MapClick;
 }
 
-export default function MapCanvas({ fleet, zones, freeByZone, pins, incidents, selectedDriverId, lines, onClick }: Props) {
+export default function MapCanvas({ fleet, zones, freeByZone, pins, incidents, selectedDriverId, panelOpen, lines, onClick }: Props) {
   const container = useRef<HTMLDivElement>(null);
   // The map is made once, so it calls whatever handler is current.
   const click = useRef(onClick);
@@ -46,6 +48,11 @@ export default function MapCanvas({ fleet, zones, freeByZone, pins, incidents, s
       created.destroy();
     };
   }, []);
+
+  // Before the zones, so the first view already leaves room for an open panel.
+  useEffect(() => {
+    map?.setPanelOpen(panelOpen);
+  }, [map, panelOpen]);
 
   useEffect(() => {
     if (map && zones) map.setZones(zones);

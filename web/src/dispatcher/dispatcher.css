@@ -1,8 +1,6 @@
 .dispatcher {
   position: fixed;
   inset: 0;
-  display: grid;
-  grid-template: 48px minmax(0, 1fr) / 320px minmax(0, 1fr);
   color: var(--ink);
   background: var(--white);
   font: 15px/20px var(--font);
@@ -38,20 +36,28 @@
   line-height: 18px;
 }
 
+/* The map fills the window. The header and the panels float over it. */
+.dispatcher :is(header, aside, .panel, .latency-details) {
+  box-sizing: border-box;
+  border: var(--rule);
+  border-radius: var(--corner-panel);
+  background: var(--white);
+  box-shadow: var(--shadow);
+}
 .dispatcher header {
-  grid-column: 1 / -1;
+  position: absolute;
+  top: var(--gap-panel);
+  right: var(--gap-panel);
+  left: var(--gap-panel);
+  z-index: 6;
   display: flex;
   align-items: baseline;
-  box-sizing: border-box;
-  padding: 11px var(--space-4) 0 0;
-  border-bottom: var(--rule);
+  height: 48px;
+  padding: 11px var(--space-3) 0 var(--space-4);
   white-space: nowrap;
 }
 .dispatcher h1 {
-  box-sizing: border-box;
   flex: none;
-  width: 320px;
-  padding-left: var(--space-4);
 }
 .dispatcher .sentence,
 .dispatcher .clock time {
@@ -60,21 +66,62 @@
   line-height: 24px;
 }
 .dispatcher .sentence {
-  padding-left: var(--space-4);
+  min-width: 0;
+  overflow: hidden;
+  padding-left: var(--space-6);
+  text-overflow: ellipsis;
+}
+
+/* One small line; the numbers behind it open under it. */
+.dispatcher .latency-meter {
+  position: relative;
+  flex: none;
+  margin-left: auto;
+  padding-left: var(--space-2);
+}
+.dispatcher .latency-line {
+  min-height: 28px;
+  padding: 0 var(--space-2);
+  border: 0;
+  border-radius: var(--corner);
+  background: none;
+  color: var(--slate);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.dispatcher .latency-line:hover,
+.dispatcher .latency-line[aria-expanded="true"] {
+  background: var(--rest);
+  color: var(--ink);
+}
+.dispatcher .latency-value {
+  font-weight: 600;
+}
+.dispatcher .latency-details {
+  position: absolute;
+  top: calc(100% + var(--space-3));
+  right: 0;
+  width: 264px;
+  padding: var(--space-3) var(--space-4);
+  white-space: normal;
+}
+.dispatcher .latency-details[hidden] {
+  display: none;
 }
 .dispatcher .figure small {
   font: inherit;
 }
 .dispatcher .clock {
-  margin-left: auto;
+  margin-left: var(--space-3);
 }
 .dispatcher .clock time {
   margin: 0 var(--space-1);
 }
 .dispatcher .clock span {
   display: inline-block;
-  min-width: 76px;
-  margin-left: var(--space-3);
+  min-width: 68px;
+  margin-left: var(--space-2);
 }
 .dispatcher .connection {
   display: flex;
@@ -83,7 +130,7 @@
   justify-content: flex-end;
   box-sizing: border-box;
   min-width: 116px;
-  margin-left: var(--space-6);
+  margin-left: var(--space-3);
   padding: var(--space-1) 0;
   border-radius: var(--corner);
   font-weight: 600;
@@ -99,35 +146,27 @@
 
 /* The order list takes the room that is left and scrolls inside it. */
 .dispatcher aside {
+  position: absolute;
+  top: calc(48px + 2 * var(--gap-panel));
+  bottom: var(--gap-panel);
+  left: var(--gap-panel);
+  z-index: 4;
   display: flex;
   flex-direction: column;
-  min-height: 0;
+  width: 320px;
   overflow-y: auto;
   padding: 0 var(--space-4);
-  border-right: var(--rule);
-}
-.dispatcher aside :is(.zones, .latency-meter) {
-  flex: none;
-  padding: var(--space-3) 0;
-  border-top: var(--rule);
 }
 .dispatcher aside .zones {
   display: grid;
+  flex: none;
   gap: var(--space-1);
-}
-/* The title and both numbers share one line, so the order list gets the height. */
-.dispatcher aside .latency-meter {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: space-between;
-}
-.dispatcher .latency-meter .hint {
-  flex-basis: 100%;
+  padding: var(--space-3) 0;
+  border-top: var(--rule);
 }
 .dispatcher .fleet-line {
   flex: none;
-  padding: var(--space-2) 0;
+  padding: var(--space-3) 0;
   border-top: var(--rule);
 }
 .dispatcher table {
@@ -136,7 +175,7 @@
   table-layout: fixed;
 }
 .dispatcher :is(th, td) {
-  height: 24px;
+  height: 28px;
   padding: 0;
   text-align: right;
   font-weight: 600;
@@ -156,6 +195,10 @@
 }
 .dispatcher tbody th {
   font-weight: 400;
+}
+.dispatcher tbody tr:hover,
+.dispatcher tbody tr:has([aria-current]) {
+  background: var(--rest);
 }
 .dispatcher thead :is(th, td) {
   height: auto;
@@ -195,8 +238,10 @@
   font-weight: 700;
 }
 
+/* --covered-* come from mapFrame.ts: how far the panels reach in from each edge. */
 .dispatcher main {
-  position: relative;
+  position: absolute;
+  inset: 0;
   overflow: hidden;
   background: var(--land);
 }
@@ -206,7 +251,9 @@
 }
 .dispatcher .map-message {
   position: absolute;
-  inset: 40% 0 auto;
+  top: 40%;
+  right: var(--covered-right);
+  left: var(--covered-left);
   text-align: center;
 }
 /* Both notices are over the sea when the page opens, so they cover no zone and no driver. */
@@ -215,14 +262,14 @@
 }
 .dispatcher .notice-top {
   position: absolute;
-  top: 12px;
-  right: 56px;
+  top: calc(var(--covered-top) + var(--space-1));
+  right: calc(var(--covered-right) + 56px);
   z-index: 3;
   max-width: 312px;
 }
 .dispatcher .notice-bottom {
   position: absolute;
-  right: 12px;
+  right: calc(var(--covered-right) + 12px);
   bottom: 52px;
   z-index: 3;
   max-width: 340px;
@@ -263,6 +310,16 @@
 /* MapLibre's own controls. The selectors are long to win over its style sheet, which loads later. */
 .dispatcher .maplibregl-map {
   font: inherit;
+}
+.dispatcher .maplibregl-ctrl-top-right {
+  top: var(--covered-top);
+  right: var(--covered-right);
+}
+.dispatcher .maplibregl-ctrl-bottom-right {
+  right: var(--covered-right);
+}
+.dispatcher .maplibregl-ctrl-bottom-left {
+  left: var(--covered-left);
 }
 .dispatcher div.maplibregl-ctrl-group:not(:empty) {
   overflow: hidden;

@@ -16,6 +16,7 @@ vi.mock("./fleetMap", () => ({
     setPins = map.setPins;
     setDriverLines = () => {};
     setIncidents = () => {};
+    setPanelOpen = () => {};
     destroy = () => {};
     constructor(_container: HTMLElement, _onBasemap: unknown, onClick: Click) {
       map.click = onClick;
@@ -67,7 +68,9 @@ async function openPage(orders: Order[] = [order()]) {
 }
 
 const press = (name: string | RegExp) => fireEvent.click(screen.getByRole("button", { name }));
-const openOrder = () => press(/O00001/);
+const openOrder = () => press(/Order 1(?!\d)/);
+/** The full driver list is closed until it is asked for. */
+const openDriverList = () => press("Choose another driver");
 const type = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
 const panel = (name: string) => within(screen.getByRole("region", { name }));
 const event = (event_id: number, event_type: string, payload: unknown): DispatchMessage => ({
@@ -119,7 +122,7 @@ it("fills points from the map, keeps the values when refused, then opens the new
 
   posts.mockResolvedValueOnce(answer(201, order()));
   submit();
-  expect(await screen.findByRole("region", { name: "Order O00001" })).toBeTruthy();
+  expect(await screen.findByRole("region", { name: "Order 1" })).toBeTruthy();
   expect(posts).toHaveBeenLastCalledWith("/api/orders", {
     pickup: { lat: 13.02, lng: 80.23 },
     dropoff: { lat: 13.05, lng: 80.25 },
@@ -130,9 +133,10 @@ it("fills points from the map, keeps the values when refused, then opens the new
 it("sends one request for a double click and follows the order to delivered", async () => {
   await openPage();
   openOrder();
+  openDriverList();
   let finish: (response: Response) => void = () => {};
   posts.mockReturnValueOnce(new Promise((resolve) => (finish = resolve)));
-  fireEvent.click(panel("Order O00001").getByRole("button", { name: /D0001/ }));
+  fireEvent.click(panel("Order 1").getByRole("button", { name: /D0001/ }));
   press("Assign to D0001");
   press("Assigning…");
   expect(posts.mock.calls).toEqual([["/api/orders/O00001/assign", { driver_id: "D0001", source: "manual" }]]);
@@ -158,32 +162,33 @@ it("keeps the panel open on 409, says what happened and drops the driver from th
   );
   expect((screen.getByRole("button", { name: "Assign" }) as HTMLButtonElement).disabled).toBe(true);
   serverSends(event(2, "order.assigned", order({ id: "O00007", status: "assigned", driver_id: "D0002" })));
-  expect(panel("Order O00001").queryByRole("button", { name: /D0002/ })).toBeNull();
-  expect(panel("Order O00001").getByRole("button", { name: /D0001/ })).toBeTruthy();
+  expect(panel("Order 1").queryByRole("button", { name: /D0002/ })).toBeNull();
+  expect(panel("Order 1").getByRole("button", { name: /D0001/ })).toBeTruthy();
 });
 
 it.each([
   [refusal(409, "driver_offline", "Driver D0001 is offline."), "Driver D0001 is offline. Choose a driver who is online."],
-  [refusal(409, "order_not_open", "Order O00001 is not open."), "Order O00001 is not open. It may already be assigned or cancelled."],
-  [refusal(404, "order_not_found", "No order O00001."), "No order O00001. It may be gone after a reset."],
+  [refusal(409, "order_not_open", "Order O00001 is not open."), "Order 1 is not open. It may already be assigned or cancelled."],
+  [refusal(404, "order_not_found", "No order O00001."), "No order 1. It may be gone after a reset."],
   [refusal(503, "db_down", "Database is down."), "Database is down."],
   [null, "The server did not answer. Check the order before you try again."],
 ])("explains a failed assignment", async (response, words) => {
   await openPage();
   openOrder();
+  openDriverList();
   posts.mockImplementationOnce(() => (response ? Promise.resolve(response) : Promise.reject(new TypeError("offline"))));
-  fireEvent.click(panel("Order O00001").getByRole("button", { name: /D0001/ }));
+  fireEvent.click(panel("Order 1").getByRole("button", { name: /D0001/ }));
   press("Assign to D0001");
   expect((await screen.findByRole("alert")).textContent).toBe(words);
 });
 
 it("moves focus into the panel and back to the row on Escape", async () => {
   await openPage();
-  const row = screen.getByRole("button", { name: /O00001/ });
+  const row = screen.getByRole("button", { name: /Order 1(?!\d)/ });
   row.focus();
   fireEvent.click(row);
-  expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Order O00001" }));
+  expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Order 1" }));
   fireEvent.keyDown(window, { key: "Escape" });
-  expect(screen.queryByRole("region", { name: "Order O00001" })).toBeNull();
-  expect(document.activeElement).toBe(screen.getByRole("button", { name: /O00001/ }));
+  expect(screen.queryByRole("region", { name: "Order 1" })).toBeNull();
+  expect(document.activeElement).toBe(screen.getByRole("button", { name: /Order 1(?!\d)/ }));
 });

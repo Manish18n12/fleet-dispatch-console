@@ -18,7 +18,7 @@ Rules that follow from it:
 4. **Errors are ink, not red.** A lost connection is not a late order.
 5. **Real data only.** If the page does not know a number, it shows "–" or says so.
 
-**Look:** soft 8 px corners, thin soft-grey edges around boards and controls, and one soft shadow under what floats over the map.
+**Look:** the map fills the window. The header and the panels are white boards with 12 px corners that float over it, 8 px from the edge. Small things keep 8 px corners, thin soft-grey edges, and the same one soft shadow.
 Stones and kerbs keep their 2 px ink: they are the road-sign idea.
 
 ## 2. Tokens [BUILT]
@@ -27,7 +27,7 @@ Put these in one shared file, `web/src/theme.css`, imported by `main.tsx`. Both 
 ```css
 :root {
   --ink: #1c2326;      /* text, main buttons, errors, stones and kerbs */
-  --slate: #4f5b61;    /* second text, offline drivers, zone borders, past trail */
+  --slate: #4f5b61;    /* second text, offline drivers, past trail */
   --free: #006b3f;     /* driver is free */
   --busy: #0b4ea2;     /* driver has an offer or a job; planned route */
   --decide: #f5b700;   /* you, at this screen, must decide */
@@ -43,9 +43,12 @@ Put these in one shared file, `web/src/theme.css`, imported by `main.tsx`. Both 
   --ink-press: #0e1214;
   --line: #d5dadc;        /* around boards and panels, rules between rows */
   --line-strong: #7c878d; /* around controls: inputs and outlined buttons */
+  --zone-line: #929ca1;   /* zone borders: grey, so it cannot be read as a state */
 
   --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px; --space-6: 24px;
-  --corner: 8px;                        /* every button, input, board and panel */
+  --corner: 8px;                        /* buttons, inputs and small boards */
+  --corner-panel: 12px;                 /* the header, both panels, the latency details */
+  --gap-panel: 8px;                     /* between those and the edge of the window */
   --rule: 1px solid var(--line);
   --control-edge: 1px solid var(--line-strong);
   --stone-edge: 2px solid var(--ink);   /* stones and kerbs: the road-sign idea */
@@ -120,7 +123,7 @@ A disc of radius r: `M{16-r} 16a{r} {r} 0 1 0 {2r} 0a{r} {r} 0 1 0 {-2r} 0Z`. A 
 - The unknown-direction mark is a dot, not the bar the panel wanted. A disc with a bar looks like the No Entry sign.
 
 ### 4.2 The kilometre stone [small stone BUILT, full stone LATER]
-- **Full stone, 72×40.** Outline `M1 39V17Q1 1 17 1H55Q71 1 71 17V39Z`, white fill, 1.5 px ink edge. The cap fills y 0–12 inside the outline. Two centred lines at 13 px: order ID (700, baseline y 24) and the fact (400, baseline y 36).
+- **Full stone, 72×40.** Outline `M1 39V17Q1 1 17 1H55Q71 1 71 17V39Z`, white fill, 1.5 px ink edge. The cap fills y 0–12 inside the outline. Two centred lines at 13 px: order name (700, baseline y 24) and the fact (400, baseline y 36).
 - **Small stone, 24×24.** Outline `M1 23V11Q1 1 11 1H13Q23 1 23 11V23Z`, cap y 0–16.
 - **Needs a driver:** yellow cap, ink ring in the cap (an empty seat). Small: centre (12,8.5), radius 3.5, stroke 2. Full: centre (36,6.5), radius 3, stroke 1.5.
 - **Will be late, or is late:** red cap, white "!". Small: `M10.5 3.5H13.5V9H10.5ZM10.5 10.5H13.5V13.5H10.5Z`. Full: `M35 2.5H37V7H35ZM35 8.5H37V10.5H35Z`.
@@ -147,9 +150,12 @@ Move it with `transform: translateX(-used%)`. Its right border shows where the k
 Full leg = `remaining_m / (1 - progress)`. When it is not known, or the driver has arrived, show no kerb.
 
 ## 5. Components [BUILT]
-- **Header (dispatcher), 48 px.** White, one rule under it. No dark bar.
+- **Header (dispatcher), 48 px.** A floating white board. No dark bar.
+- **Latency line:** a quiet button in the header, "Update latency p95 342 ms", 13 px slate. Over 2 seconds the number is ink, weight 700, not red. A click opens a 264 px box under it with p50, p95, the count and the target. Escape or a click outside closes it and focus goes back to the button. Escape closes only the box, not the right panel.
+- **Order names:** people read "Order 2"; the data, the calls, the links and the copilot check keep `O00002` (`web/src/orderName.ts`). This covers rows, titles, links, server messages and copilot answers. The driver's own note is shown as written.
+- **Hover and selected:** a row gets a grey fill on hover. The selected order row has a 2 px ink edge; the picked driver row is white on ink; the open zone's table row is grey and bold.
 - **Connection mark:** an unbroken ink line, 20x4 px, for live; the same line with a 6 px gap in the middle while connecting or reconnecting. Words next to it. While reconnecting, the whole item is white on ink. Not green: green means a free driver.
-- **Table:** no outer border and no stripes. Rows 24 px with a rule between them. Names left, numbers right. The last row, "All drivers", has a `--line-strong` line above it and weight 600.
+- **Table:** no outer border and no stripes. Rows 28 px with a rule between them. Names left, numbers right. The last row, "All drivers", has a `--line-strong` line above it and weight 600.
 - **Zone board:** white, `--shadow`, 8 px corners, padding 2x8, 13/18. Name 700, "12 free" 400, 8 px gap. It sits 6 px inside the top left corner of the visible part of its zone, and is hidden when that part cannot hold it. A click on it opens the zone; while a point is being picked it places the point. It sits inside the map's own event area, so dragging and zooming work on it, and a driver next to it stays clickable.
 - **Buttons.** Dispatcher: at least 36 px high, padding 0 12. Phone: 64 px in the dock, 56 px in the page. Corners 8 px.
 
@@ -168,7 +174,7 @@ Full leg = `remaining_m / (1 - progress)`. When it is not known, or the driver h
 - **Zoom buttons and attribution (MapLibre):** 32 px, white, `--line` edge, 8 px corners, `--shadow`. The attribution text stays; the licence needs it.
 - **A name that opens something** (order ID, driver ID, zone name in the table): underlined ink text, at least 24 px high.
 - **Tab icon:** the small stone with a yellow cap.
-- **Shadow:** only on what floats over the map: zone boards, pins, zoom buttons, attribution, notices and the right panel.
+- **Shadow:** only on what floats over the map: the header, both panels, zone boards, pins, zoom buttons, attribution and notices.
 
 ## 6. Motion [BUILT]
 | What | How |
@@ -177,8 +183,9 @@ Full leg = `remaining_m / (1 - progress)`. When it is not known, or the driver h
 | Arrows turn | 300 ms, linear, the short way round |
 | Phone kerb | moves every 200 ms with the timer, no transition |
 | Header numbers, table | change at once, twice a second; zone counts once a second |
-| Right panel | appears and closes at once |
-| Everything else | does not move. No pulse, no fade-in, no flashing |
+| Right panel | slides in 24 px with a fade, 180 ms, when a panel opens. Not when one panel replaces another or its content changes. Closes at once |
+| Map, when the right panel opens or closes | moves in 200 ms so the zones stay in the free part; never after the dispatcher has panned or zoomed |
+| Everything else | does not move. No pulse, no flashing |
 
 **Direction of a busy arrow.** The contract sends no heading to this page, so we calculate it from positions. Each driver keeps `anchor`, `heading` and `candidate`:
 
@@ -193,37 +200,35 @@ This stops one bad GPS reading (20–80 m off) from spinning an arrow. Calculate
 Unit tests: straight road, a 90° turn, a U-turn, standing still with noise, one 80 m spike, a jump.
 
 **Map layer:** one `symbol` layer. `icon-allow-overlap: true`, `icon-ignore-placement: true`, `icon-rotation-alignment: "map"`, `icon-rotate` from the data. No text in it, so no font files are needed. Add the images again on every `style.load`.
-**Reduced motion** (`prefers-reduced-motion`): markers step to each new point, arrows snap, the countdown kerb moves once a second.
-**Budget:** 95% of frames under 20 ms with 50 drivers on the demo laptop. Measured on 23 Dec: 95% under 6.2 ms, still and panning, slowest 12.1 ms. Update latency must not be worse than before. If the symbol layer is slower than the circles, keep the circles and say so.
+**Reduced motion** (`prefers-reduced-motion`): markers step to each new point, arrows snap, the countdown kerb moves once a second, the panel does not slide and the map moves at once.
+**Budget:** 95% of frames under 20 ms with 50 drivers on the demo laptop. Measured on 23 Dec: 95% under 6.2 ms, still and panning, slowest 12.1 ms. Update latency must not be worse than before. If the symbol layer is slower than the circles, keep the circles and say so. After the floating panels (same day, fake backend, 50 drivers, 1366x768, order panel open): 95% under 6.2 ms still and panning, the same as before them.
 
 ## 7. Screens
 ### 7.1 Map page [BUILT]
+The map is the whole window. Everything else floats on it.
 ```
-0        320                                                          1366
-| Fleet Dispatch Console | 2 orders need a driver. 3 will be late. | clock | Live | 48
-|------------------------|------------------------------------------------------|
-| Orders  [Create order] |          |North Zone 12 free      |          [+]    |
-|  Needs a driver     2  |          |                        |          [-]    |
-|  # O00012    due in 20 |          |Central Zone 9 free     |                 | 720
-|  Will be late       3  |          |South Zone 6 free       |                 |
-|  On time           31  |          |OMR Zone 4 free         |                 |
-| Drivers by zone        |          |                        |                 |
-| Update latency         |                                                      |
-| 50 of 50 drivers online| # # # 3 km                             attribution   |
+0 8      328 336                                  1030 1038     1366
+| [ Fleet Dispatch Console  2 orders need a driver.   latency  clock  Live ] |  48
+|                                                                            |
+| [ Orders  [Create order] ]  [Copilot][Incidents 2]        [+] [ Order 12 ] |
+| [  Needs a driver     2  ]        |North Zone 12 free|    [-] [          ] |
+| [  # Order 12   due in 20]        |Central Zone 9 free|       [          ] |
+| [  Will be late       3  ]        |South Zone 6 free  |       [          ] |
+| [ Drivers by zone        ]        |OMR Zone 4 free    |       [          ] |
+| [ 50 of 50 drivers online]  # # # 3 km             attribution[          ] |
 ```
 
-**Header:** title in the first 320 px (15 px, 700, padding-left 16). Then the sentence at 20 px: "2 orders need a driver. 3 will be late.", or "Every open order has a driver and none is late." Then, pushed right, the clock, 24 px gap, and the connection (at least 116 px wide).
+**Header:** title, then the sentence at 20 px: "2 orders need a driver. 3 will be late.", or "Every open order has a driver and none is late." Then, pushed right, the latency line, the clock and the connection (at least 116 px wide).
 
-**Left column, 320 px, padding 16, top to bottom:**
+**Left panel, 320 px, top to bottom:**
 1. *Orders* (section 8). It takes the height that is left and scrolls inside.
 2. *Drivers by zone.* One table that is also the key to the map. Columns: name (takes the rest), Free 46, Offered 54, Busy 46, Offline 50. Each head has the marker shape (18 px) above its word. A zero is slate, weight 400. Zones run north to south, sorted by the north edge of the polygon (the layout of an Indian distance sign, IRC:67). Hint: "Offline means no GPS for 10 seconds."
-3. *Update latency.* Title, p50 and p95 on one line, then the hint line.
-4. "50 of 50 drivers online. 31 free." The `<span class="figure">` stays: `check-resilience.mjs` and a test read it.
+3. "50 of 50 drivers online. 31 free." The `<span class="figure">` stays: `check-resilience.mjs` and a test read it.
 
 **Zone counts** are made in the page, once a second: take each driver's last position, find the first zone polygon that contains it, and count by state. `/api/zones/summary` and `zone_id` exist in the contract, but `locations` has no zone. Drivers outside every zone, or without a position, go in a row "No zone", shown only when it is above 0. So the rows always add up to "All drivers". An empty polygon contains nobody and must not crash.
 
 **Map:**
-- *Opening view:* fitted to all zones with 16 px padding, once, when the zones first load. After that the view is the dispatcher's.
+- *Free part of the map:* what no panel covers (`mapFrame.ts`). The zones are fitted into it with 16 px to spare when they first load, and again when the right panel opens or closes. Once the dispatcher has panned or zoomed by hand, the map no longer moves by itself. Zoom buttons, scale, attribution, notices and zone boards all stay in the free part.
 - *Street map colours.* Change the loaded style once, next to `withoutRoadShields`:
 
 | Layers in the `positron` style | Change |
@@ -238,11 +243,11 @@ Unit tests: straight road, a 90° turn, a U-turn, standing still with noise, one
 | `label_other` | also 12 px and no capitals |
 
   Skip a layer that does not exist, so a change at OpenFreeMap cannot break the page. Why: drivers can only be on roads, so roads are what the dispatcher reads.
-- *Zone borders:* solid slate, 1.5 px. No fill, no dashes.
+- *Zone borders:* 1 px `--zone-line`, with a slate fill at 4%. No dashes. The drivers must stand out, not the boxes.
 - *Zone boards:* HTML markers inside their zone (section 5), updated on the map's `move` event.
 - *Order pins:* a small white board "Pickup" or "Drop-off" above an ink dot, for the open order or the order being created.
 - *Scale:* MapLibre's scale control, bottom left, restyled: five kerb bands, 1 px ink edge, the number above.
-- *Notices:* over the sea, on the right: 12 px down, 56 px from the right, max width 312. The street-map notice: bottom right, 52 px up, 12 px from the right, max width 340. While the panel is open, the top notice moves to the left and the others move left of the panel.
+- *Notices:* over the sea, at the top right of the free part, 56 px from its edge, max width 312. The street-map notice: bottom right of the free part, 52 px up, max width 340. While the right panel is open, the top notice moves to the left, under the two buttons.
 - *Missing tiles:* a street map tile that fails is asked for again after 1, 3 and 10 seconds. Then the street-map notice shows.
 
 **Every state in the code**
@@ -258,17 +263,17 @@ Unit tests: straight road, a 90° turn, a U-turn, standing still with noise, one
 | No open orders | "No open orders. Create one, or start a scenario." |
 | Clock unknown, paused, stopped | existing words in the clock; no deadline can be set while unknown |
 | Zones loading / failed / none | the "All drivers" row stays; under it the existing words; failed has "Try again" |
-| Latency: none / over 2 s | existing words. Over target is ink, weight 700, plus "Slower than the 2 second target." Not red |
+| Latency: none / over 2 s | the line says "p95 –" / a heavier number. The box has the existing words, and over target adds "Slower than the 2 second target." Not red |
 | Map loading / no WebGL | existing words, centred in the map area |
 | Street map failed | plain `--land` ground; zones and drivers still work; "Load street map" |
 
-At other widths: the left column stays 320 and the map takes the rest. Smallest supported size is 1366x768.
+At other widths: the panels stay 320 and the free map grows. Smallest supported size is 1366x768.
 
 ### 7.2 Driver page [BUILT]
 ```
 | Arun K  D0001            === Online |  48, sticky, white, rule
 |  /-------------------------------\  |  12 margin
-| |  <>  New order O00001           | |  72 cap, yellow
+| |  <>  New order 1                | |  72 cap, yellow
 | |---------------------------------| |
 | |  24 s                           | |  56 giant number
 | |  ##__##__##                     | |  12 kerb
@@ -290,7 +295,7 @@ At other widths: the left column stays 320 and the map takes the rest. Smallest 
 | Driver not found, storage blocked | white | existing words | – |
 | Not taken over, or taken over elsewhere | white, "Take over this driver" or "Taken over in another tab" | existing words | "Take over" / "Take over again" / "Taking over…" |
 | Free | green, disc, "Waiting for an order" | existing words | – |
-| Offer | yellow, diamond, "New order O00001" | seconds, kerb, facts | Reject, Accept |
+| Offer | yellow, diamond, "New order 1" | seconds, kerb, facts | Reject, Accept |
 | Offer, time is up | white, "Time is up" | existing words | – |
 | To pickup / to drop-off | blue, arrow, "Drive to the pickup" and "Step 1 of 2" | distance, "to the pickup", kerb, Order, Deliver by, "Delivery" with "expected 09:26" (the time at the drop-off, also in step 1), coordinates | "Picked up" / "Delivered" |
 | Same, route loading or failed | same | existing words at 22 px instead of the number, no kerb | same button |
@@ -313,19 +318,19 @@ The dock grows upward: the question, then "Yes, picked up" (outlined, full width
 Check at 360×640: with no notice, the offer's number, both bold facts and the dock are visible without scrolling. Also check 320 px width: no sideways scroll.
 
 ## 8. Orders and the right panel
-**Frame:** header 48; left column 320; map takes the rest; right panel 320 wide, floating over the map with 8 px around it and the shadow. The deadline strip (later) goes at the bottom.
-The panel shows one thing at a time and has a title and "Close" (Escape works, and first cancels map picking). Focus moves to the title, and back to where it came from on close. The zoom buttons and attribution move left of it.
+**Frame:** header 48 and both panels 320 wide, floating 8 px inside the window over a full-window map. The deadline strip (later) goes at the bottom.
+The panel shows one thing at a time and has a title and "Close" (Escape works, and first cancels map picking). Focus moves to the title, and back to where it came from on close.
 
 **[BUILT]**
 
 | Screen | Layout | Filled from | Empty / error |
 |---|---|---|---|
-| **Orders** (left column) | Three groups with counts; headings stay visible: Needs a driver (nearest deadline first), Will be late (worst first), On time (least spare first). Rows 44 px in two lines: small stone (first two groups only), ID, driver ID, fact right ("due in 20", "8 past due", "12 late", "14 spare", "No ETA yet"); drop-off name under them | `snapshot.orders`, then `order.*` events; the late rule of CONTRACTS.md 2.1 against the page's simulated clock | "No open orders. Create one, or start a scenario." Lost connection: list stays with a hint |
+| **Orders** (left panel) | Three groups with counts; headings stay visible: Needs a driver (nearest deadline first), Will be late (worst first), On time (least spare first). Rows 52 px in two lines: small stone (first two groups only), order name, driver ID, fact right ("due in 20", "8 past due", "12 late", "14 spare", "No ETA yet"); drop-off name under them | `snapshot.orders`, then `order.*` events; the late rule of CONTRACTS.md 2.1 against the page's simulated clock | "No open orders. Create one, or start a scenario." Lost connection: list stays with a hint |
 | **Create order** (panel) | "Pickup" and "Drop-off": type "lat, lng", or "Pick on map" and click. "Deliver by": time, plus +30, +45, +60 min | `POST /api/orders` | Errors under each field; the server's message under the button; values are kept |
-| **Order** (panel) | Status in words, offer countdown in real seconds, pickup, drop-off, driver, times. "Assign to D0007" above the list of online free drivers, nearest first in a straight line (at most 20 listed; a click on a free driver on the map also picks). "Cancel order" while not assigned | `Order`, `offer.expires_at` | 409 and other refusals: the panel stays open with the server's words and what to do next |
+| **Order** (panel) | From the top: status in words, offer countdown in real seconds, the top 3 suggestions, "Choose another driver", then pickup, drop-off, driver and times, and "Cancel order" while not assigned. "Choose another driver" is closed at first; it holds "Assign to D0007" (stays in sight while the list scrolls) and the online free drivers, nearest first in a straight line (at most 20 listed). A click on a free driver on the map opens it with that driver picked; closing it forgets the choice | `Order`, `offer.expires_at` | 409 and other refusals: the panel stays open with the server's words and what to do next, scrolled into view |
 | **Zone view** (panel) | A zone name in the table, or a click on its board. Drivers by state; orders by status (needs a driver, assigned, on the way, delivered) with how many will be late; the open orders, late first; the drivers, free first (at most 50 listed). Each row opens its order or driver | The live state of the page: drivers by where they are (as in the table), orders by `zone_id` (where they are delivered), late by the rule of CONTRACTS.md 2.1. `/api/zones/summary` is not used, so the panel cannot disagree with the rest of the page | "No open orders in North Zone." "No drivers in North Zone." Zones not loaded: message and "Try again" |
 | **Driver** (panel and map) | A click on a driver when no other mode waits for it, or an ID in the order and zone panels. Name, ID, state (and "driven from a phone"), current order, time of the last position, a key for the two lines. Map: route 5 px blue with a white edge; last 30 minutes 3 px slate, dashed 2–2, under the route; the driver has the selected ring | State, order and position from the live feed; lines from `/drivers/{id}/route` and `/trail?minutes=30`, read on opening, every 5 s, and when the status or order changes | "No route now." "No movement in the last 30 minutes." Error: message and "Try again", the last good lines stay |
-| **Top 3 suggestions** (in the Order panel, above the manual list) | Asked once when an order without a driver is opened, again only with "Ask again" or "Try again". Each: rank, driver ID and name, "Assign", "6.5 min to pickup, 2.1 km, 22 spare" ("4 late" when the slack is negative), reason. Pointer or focus on one rings that driver. Who ranked: "Ranked by: AI", "Ranked by: Nearest driver rule", or "AI did not answer. Ranked by nearest driver." Assign sends source `ai` or `rule`. A driver who is no longer free has "Assign" disabled and says why | `POST …/suggestions` `{"mode":"ai"}` | Loading: "can take up to 25 seconds", the manual list works meanwhile. "No free driver is online." Error with "Try again". Closing cancels the request |
+| **Top 3 suggestions** (in the Order panel, above "Choose another driver") | Asked once when an order without a driver is opened, again only with "Ask again" or "Try again". Each: rank, driver ID and name, "Assign", "6.5 min to pickup, 2.1 km, 22 spare" ("4 late" when the slack is negative), reason. Pointer or focus on one rings that driver. Who ranked: "Ranked by: AI", "Ranked by: Nearest driver rule", or "AI did not answer. Ranked by nearest driver." Assign sends source `ai` or `rule`. A driver who is no longer free has "Assign" disabled and says why | `POST …/suggestions` `{"mode":"ai"}` | Loading: "can take up to 25 seconds", the driver list works meanwhile. "No free driver is online." Error with "Try again". Closing cancels the request |
 | **Copilot** (button "Copilot", top left of the map) | Answers above, one input (1 to 500 characters) at the bottom. Driver and order IDs listed by the reply and known to the page are links. Under each: "From live data at 09:13:36. Looked up: late orders in North Zone." ("Asked at …" for a refused answer, "No live data was looked up" without tools). Answers and typed text survive closing | `POST /api/copilot` | Three example questions. Loading: "up to 40 seconds". Error: the message, the question stays. Rejected: the server's sentence, plain. Rule fallback: "The AI was not available. A simple rule answered." |
 | **Incidents** (button "Incidents 2", list and one incident) | Newest first. One: type, place, delay, driver (link), time, "Read by" AI or keyword rule, the raw note in quotes, affected orders with current ETA and "+15 min". On the map a white 20 px square board with an ink "!", up and right of the place so the driver stays visible; a click opens it | `snapshot.incidents`, `incident.created`, `order.eta_updated` | "No incidents reported." A new one is a notice with "Show" over the map (errors come first); focus does not move. A delayed order's row says "Delayed by I00003", its panel links the incident |
 
@@ -348,8 +353,8 @@ An asphalt road with a thin kerb as its time scale. 1366×112, from the top: ker
 - **Scale:** 12 px per simulated minute, so one kerb band is 60 px. "Now" is a post at x = 160, 6 px wide, banded, full height, with "Now" beside it. About 100 minutes ahead are visible. A time label ("09:30") every 30 minutes in the tick lane.
 - **Position:** the left edge of a stone or tick is the order's `deadline`.
 - **On time:** a white tick, 2×12, in the tick lane, and a white 4 px dot at its ETA. No label. Ticks may merge into a number.
-- **Will be late:** red stone, "O00012", "12 late". A white 2 px line runs right to a red 8 px dot with a white edge at the ETA.
-- **Needs a driver:** yellow stone, "O00031", "due in 20". No line: there is no ETA, and we do not guess.
+- **Will be late:** red stone, "Order 12", "12 late". A white 2 px line runs right to a red 8 px dot with a white edge at the ETA.
+- **Needs a driver:** yellow stone, "Order 31", "due in 20". No line: there is no ETA, and we do not guess.
 - **Assigned, no ETA yet:** a hollow tick. The list says "No ETA yet".
 - **Crowded:** place by deadline. Use a full stone if one of the two lanes is free; if not, a small stone; if that does not fit, move the small stone right by up to one band (60 px). If there is still no room, a counter with its kind, "+3 late" or "+2 need a driver", which opens that group in the list. Late and driverless stones never merge with ticks or with each other's kind.
 - **Past the deadline:** left of the post, small stones, worst first, 12 places, then the same kind of counter.
@@ -385,6 +390,9 @@ Every text in the code stays, except these. Update tests on purpose, never by lo
 | Same, drop-off | – | "Still 2.0 km away. Delivered anyway?", "Yes, delivered", "Go back" | same | same |
 | Same, no distance | – | "The distance is not known. Picked up anyway?" (or "Delivered anyway?") | same | same |
 | Release hint | "Finish or reject the order first." | removed; the button shows only when free | One less grey button | – |
+| Orders, dispatcher page | "O00002" | "Order 2" | Easier to read and say | `OrdersPage`, `panels` and `ai` tests |
+| Driver list in the order panel | heading "Choose a driver", always open | button "Choose another driver" | Suggestions come first | `OrdersPage` and `ai` tests press it |
+| Suggestions loading | "choose from the list below now" | "choose another driver below now" | Matches the button | – |
 
 Must not change: "Live", "Connecting", "Reconnecting", "Paused", "p95", region "Update latency", timer text "30s" and its label, "Accept", "Reject", "Picked up", "Delivered", "Take over", "Waiting for an order", "Time is up", "Driver not found", "Send note", "Speak a note", "Stop listening".
 On the ASCII sketch the table says "North"; the real table says "North Zone".

@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import type { Order } from "../contract";
 import Notice from "../Notice";
+import { orderName, withOrderNames } from "../orderName";
 import type { DriverActivity, DriverSummary } from "./fleet";
 import Panel from "./Panel";
 import { formatSimTime } from "./simClock";
@@ -50,7 +51,7 @@ export default function DriverPanel({ driverId, driver, order, seenSimMs, lines,
           <dd>
             {order ? (
               <button type="button" className="link-btn" onClick={() => onOpenOrder(order.id)}>
-                {order.id}
+                {orderName(order.id)}
               </button>
             ) : (
               "None"
@@ -65,7 +66,7 @@ export default function DriverPanel({ driverId, driver, order, seenSimMs, lines,
       <LineKey lines={lines} />
       {lines.error && (
         <Notice kind="error" role="alert" action={{ label: "Try again", onPress: retry }}>
-          Could not update the lines. {lines.error}
+          Could not update the lines. {withOrderNames(lines.error)}
         </Notice>
       )}
     </Panel>

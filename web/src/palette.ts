@@ -11,4 +11,5 @@ export const PALETTE = {
   water: "#cbe0ef",
   road: "#a6b0b5",
   "road-small": "#cdd3d5",
+  "zone-line": "#929ca1",
 } as const;

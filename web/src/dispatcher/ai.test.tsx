@@ -15,6 +15,7 @@ vi.mock("./fleetMap", () => ({
     setDrivers = map.setDrivers;
     setPins = () => {};
     setIncidents = map.setIncidents;
+    setPanelOpen = () => {};
     setDriverLines = () => {};
     destroy = () => {};
     constructor(_container: HTMLElement, _onBasemap: unknown, onClick: MapClick) {
@@ -86,7 +87,7 @@ async function openPage(orders: Order[] = [order()], incidents: Incident[] = [])
 
 const press = (name: string | RegExp) => fireEvent.click(screen.getByRole("button", { name }));
 const region = (name: string) => within(screen.getByRole("region", { name }));
-const openOrder = () => press(/O00001/);
+const openOrder = () => press(/Order 1(?!\d)/);
 const assignButton = () => screen.findByRole("button", { name: "Assign to D0002, suggestion 1" });
 const ringed = () =>
   map.setDrivers.mock.lastCall?.[0].features.find((f: { properties: { selected: boolean } }) => f.properties.selected)
@@ -132,7 +133,8 @@ it("shows loading with the manual list usable, then error with Try again, then e
   await openPage();
   openOrder();
   expect(screen.getByText(/up to 25 seconds/)).toBeTruthy();
-  expect(region("Order O00001").getByRole("list", { name: "Free drivers" })).toBeTruthy();
+  press("Choose another driver");
+  expect(region("Order 1").getByRole("list", { name: "Free drivers" })).toBeTruthy();
   await vi.waitFor(() => expect(posts).toHaveBeenCalledTimes(1));
   await act(async () => finish(refusal(503, "db_down", "Database is down.")));
   expect(screen.getByRole("alert").textContent).toContain("No suggestions. Database is down.");
@@ -176,14 +178,14 @@ it("links only listed and known IDs, keeps answers when closed, and opens what w
   const log = () => within(screen.getByRole("log", { name: "Answers" }));
   expect(await log().findByRole("button", { name: "D0001" })).toBeTruthy();
   expect(log().queryByRole("button", { name: "D0009" })).toBeNull();
-  expect(log().queryByRole("button", { name: "O00009" })).toBeNull();
+  expect(log().queryByRole("button", { name: /O00009|Order 9/ })).toBeNull();
   expect(log().getByText("From live data at 09:13:36. Looked up: late orders.")).toBeTruthy();
   expect(document.querySelector("img")).toBeNull();
   expect((screen.getByLabelText("Your question") as HTMLInputElement).value).toBe("");
   press("Close");
   press("Copilot");
-  fireEvent.click(log().getByRole("button", { name: "O00001" }));
-  expect(screen.getByRole("region", { name: "Order O00001" })).toBeTruthy();
+  fireEvent.click(log().getByRole("button", { name: "Order 1" }));
+  expect(screen.getByRole("region", { name: "Order 1" })).toBeTruthy();
 });
 
 it("keeps the question when the server does not answer, and labels the fallback and a refusal", async () => {

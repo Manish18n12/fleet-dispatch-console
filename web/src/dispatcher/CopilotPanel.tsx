@@ -77,7 +77,7 @@ function Answer({ exchange: { question, reply }, drivers, orders, zoneNames, onO
               key={index}
               type="button"
               className="link-btn"
-              onClick={() => (opens === "driver" ? onOpenDriver(text) : onOpenOrder(text))}
+              onClick={() => (opens.kind === "driver" ? onOpenDriver : onOpenOrder)(opens.id)}
             >
               {text}
             </button>
