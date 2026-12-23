@@ -1,10 +1,10 @@
 # Progress
 
-**Now:** orders work for real: create, list, cancel, assign, accept, reject, 30-second timeout, pickup, delivery and ETA, in the backend, the simulator and the browser (branch `phase-1/orders`). Pull requests 1 to 3 (skeleton, live map, design) are merged.
+**Now:** Phase 1 works end to end (branch `phase-1/driver-live`). A person can take over any driver in a browser tab and do a whole order. Open pull requests: `phase-1/orders` (waits until Manish has understood the assignment code), then `phase-1/driver-live` on top of it.
 **Next (Wed, in this order):**
-1. Driver click: route and the last 30 minutes. Zone view.
-2. `/ws/driver` as in CONTRACTS.md §4.3 (`run_id`, `active_tab`, `control`, `clock`), then join the driver page.
-3. Wire the AI: `road_eta`, copilot, suggestions, incidents, cache volume (`LLM_CACHE_DIR`). Needs a free key in `.env` for the first live call.
+1. Merge both pull requests.
+2. Phase 2: wire the AI: `road_eta`, copilot, suggestions, problem notes to incidents, cache volume (`LLM_CACHE_DIR`). Needs a free key in `.env` for the first live call.
+3. Phase 3: offline mode and dispatcher reconnect checked in a real browser, then AI against rule, then the scale test.
 
 **Blocked by:** nothing.
 
@@ -28,6 +28,10 @@
 | Wed 23 Dec 09:32 | 31 real deliveries in the normal shift: ETA on accept off by 0.11 simulated minutes (median), worst 5.31; after pickup at most 0.16 | read from the events of the running stack |
 | Wed 23 Dec 09:35 | Two browsers assign the same driver at the same moment: one 200, one 409 with a clear message. The order was delivered at 10:58, as predicted | `docs/screenshots/orders/` |
 | Wed 23 Dec 09:40 | An offer nobody answers ends after 30.4 s on the real stack; the page still survives restarts | simulator stopped by hand; `npm run check:resilience` → ALL PASSED |
+| Wed 23 Dec 10:12 | A person drives, on the real stack with two browsers: take over, reject, accept, page reload while driving, picked up, delivered. Offer on the phone after 98 ms. Second tab wins and the first one says so. An offer nobody answers ends after 30.9 s. After the release the simulator drives again | `docs/screenshots/driver/` 1 to 9; `backend/tests/test_driver_socket.py` |
+| Wed 23 Dec 10:17 | Click a driver: route and the last 30 minutes on real roads. Zone view with drivers and orders; same numbers as `/api/zones/summary` | `docs/screenshots/driver/10-…png`, `6b-zone-view.png`; `backend/tests/test_drivers_api.py` |
+| Wed 23 Dec 10:12 | Latency measured again on this code, 50 drivers, 10x, 5 minutes: p50 223 ms, p95 342 ms, max 377 ms, 14,408 samples (before: p95 261 ms) | `docs/results/latency.json` |
+| Wed 23 Dec 10:08 | Review of all of Phase 1: no serious problem, 5 medium ones, all fixed with tests. All tests: backend 382, simulator 59, web 204 | commit "Fix what the Phase 1 review found" |
 
 ## Choices made without asking (Wed night)
 - Zones are four full-width strips, so the OMR strip also holds roads west of the real OMR (DECISIONS.md 12).
@@ -40,11 +44,11 @@
 - `test_skeleton.py` checks the seed data in the test database now, because live drivers drive outside the zones. The checks are the same.
 
 ## Known gaps
-- The driver page can't connect to the real backend: `/ws/driver` and `GET /api/drivers/{id}` don't exist.
+- A problem note from the driver page is refused with a clear message until incidents exist (Phase 2).
 - No real LLM was ever called. How often true answers get refused, and the switch from Groq to Gemini in the middle of a question, are unknown.
 - Not tested with a screen reader or in real sunlight.
 - Not tested: Firefox and Safari, a real phone and microphone, a tab hidden for a long time, a fresh clone.
 - The road graph has main roads only (DECISIONS.md 6).
-- The ETA assumes a driver can turn around at once, so it can be a few minutes too early until pickup (DECISIONS.md 18).
+- The ETA assumes a driver can turn around at once, so it can be a few minutes too early until pickup (DECISIONS.md 21).
 - Rows in the order list move when their time changes, also while the mouse is over them. At 1366x768 about 5 rows fit; the rest scroll.
-- `/ws/driver` is missing, so the backend does not tell a taken-over driver's page about an offer yet.
+- Known limits of the driver page (phone clock, distance after a takeover, ETA to a clicked point): DECISIONS.md 21.

@@ -146,8 +146,29 @@ Key technical choices, what else we considered, and what we gave up. Newest at t
 - Road names come from OpenStreetMap in a separate file (`road_names.json`), so the road graph, and with it every scenario, stayed exactly the same.
 - **Checked:** 31 real deliveries in the normal shift (23 Dec). Half of the ETAs set on accept were within 0.11 simulated minutes, the worst was 5.31 minutes too early. After pickup, all were within 0.16 minutes.
 
-### 18. Known limits
+### 18. A taken-over driver's messages are numbered, and each is done at most once
+- **Chosen:** the page saves every GPS point and every tap on the device with a number, then sends it. The server saves the number and the step in one transaction and answers with the number. No answer: the page sends it again, and the server skips numbers it has done.
+- **Considered:** plain REST calls (a lost reply leaves the page not knowing if "delivered" was saved); a random ID per message (safe for repeats, but says nothing about the order).
+- **Detail:** the answer to a takeover carries the last number again, because the old tab may have sent more after the new tab connected. Items of a tab that is not in charge don't use up a number.
+- **Trade-off:** items are handled one after another per driver. With one GPS point a second that is no limit.
+
+### 19. Which tab is in charge lives in the server's memory
+- **Chosen:** the database knows that a person drives (`controller`); the server's memory knows which tab. After a server restart the page says so again when it reconnects.
+- **Considered:** a column with the tab's ID.
+- **Trade-off:** it works with one backend process only. The dispatcher feed has the same limit, and one process is enough for this size.
+- A takeover, a release and every item of one driver wait for each other. Without that lock a release in the middle of a takeover left the new tab with no control; a test shows it.
+
+### 20. The zone view counts what the page already has
+- **Chosen:** the dispatcher page counts drivers and orders per zone from its live data. `/api/zones/summary` has the same numbers for other users (the copilot reads the same SQL).
+- **Considered:** asking the server every few seconds.
+- **Why:** the zone view, the table and the order list can't show different numbers. Orders count in the zone they are delivered to, drivers in the zone they are in now.
+
+### 21. Known limits
 - The ETA does not know which way a driver is facing. It assumes they can turn around at once, but they first drive on to the next junction. So some ETAs are a few minutes too early until pickup, and then correct.
 - The shift never ends, so `location_history` grows by about 50 rows a second. `docker compose restart simulator` empties it.
-- If the reply to a pickup or delivery is lost after the backend saved it, the retry gets 409 and the simulated driver drops the job.
-- `/api/admin/reset` and `/ws/ingest` have no login. That is fine on a laptop, not on the internet.
+- There is no login anywhere: whoever reaches the server can reset it, assign orders or drive any driver. That is fine on a laptop, not on the internet.
+- The accept countdown on the driver page uses the phone's clock. With a clock that is 30 s wrong, the page shows the wrong time left. The server's own timer still decides.
+- For a pickup or drop-off clicked away from a crossing, a person arrives a little after the ETA (71 simulated seconds in our real run). The ETA ends at the nearest crossing, where simulated drivers stop.
+- After a takeover in the middle of an order, `distance_m` counts only what the person drove, not what the simulator drove before.
+- If the laptop sleeps while the driver page is offline, taps made after waking can carry a time in the future, and the server refuses them.
+- For a taken-over driver, the road for the dispatcher's line is planned while the events lock is held (a few milliseconds).
