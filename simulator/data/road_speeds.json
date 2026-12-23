@@ -1,0 +1,17 @@
+{
+  "unit": "km/h",
+  "default": 20,
+  "by_highway": {
+    "motorway": 40,
+    "trunk": 40,
+    "primary": 35,
+    "secondary": 30,
+    "tertiary": 25,
+    "unclassified": 20,
+    "motorway_link": 25,
+    "trunk_link": 25,
+    "primary_link": 25,
+    "secondary_link": 25,
+    "tertiary_link": 25
+  }
+}

@@ -1,0 +1,46 @@
+"""FastAPI app: starts the DB pool, applies migrations, seeds, and serves the API."""
+
+import logging
+import os
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+
+import asyncpg
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse
+
+from app.db.migrate import apply_migrations
+from app.db.pool import create_pool
+from app.db.seed import IST, seed_if_empty
+
+logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+log = logging.getLogger("app")
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+    pool = await create_pool(os.environ["DATABASE_URL"])
+    async with pool.acquire() as conn:
+        applied = await apply_migrations(conn)
+        seeded = await seed_if_empty(conn)
+    log.info("Migrations applied: %s. Seeded: %s", applied or "none", seeded)
+    app.state.pool = pool
+    yield
+    await pool.close()
+
+
+app = FastAPI(title="Fleet Dispatch Console", lifespan=lifespan)
+
+
+@app.get("/health")
+async def health(request: Request) -> JSONResponse:
+    """Proves the backend can read the database, not just that the process is up."""
+    try:
+        async with request.app.state.pool.acquire() as conn:
+            sim_now = await conn.fetchval("SELECT sim_now FROM sim_clock WHERE id = 1")
+    except (OSError, asyncpg.PostgresError) as exc:
+        log.warning("Health check could not read the database: %s", exc)
+        return JSONResponse(status_code=503, content={"ok": False, "db": False, "sim_now": None})
+    return JSONResponse(
+        content={"ok": True, "db": True, "sim_now": sim_now.astimezone(IST).isoformat() if sim_now else None}
+    )

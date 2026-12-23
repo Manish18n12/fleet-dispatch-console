@@ -1,0 +1,4 @@
+# Keep LF everywhere so shell and SQL files behave the same in Docker on Windows.
+* text=auto eol=lf
+*.graphml -diff
+*.png binary
