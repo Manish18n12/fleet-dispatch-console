@@ -1,0 +1,193 @@
+import { useState, type ReactNode } from "react";
+import type { Order } from "../contract";
+import { AlertMark } from "../Shape";
+import { assignOrder, cancelOrder, explain, type Result } from "./orderApi";
+import { formatDistance, freeDrivers, isLate, minutesOver, type Candidate } from "./orderLists";
+import type { DriverSummary } from "./fleet";
+import Panel from "./Panel";
+import { formatSimClock } from "./simClock";
+import { useRequest } from "./useRequest";
+
+/** A longer list is no help, and every driver can also be clicked on the map. */
+const LISTED_DRIVERS = 20;
+
+interface Props {
+  /** Undefined when the order is not there any more, for example after a reset. */
+  order: Order | undefined;
+  drivers: DriverSummary[];
+  simNow: number | null;
+  nowMs: number;
+  /** The driver picked in the list or on the map. */
+  chosen: string | null;
+  onChoose: (driverId: string | null) => void;
+  onClose: () => void;
+}
+
+type Action = "assign" | "cancel";
+
+export default function OrderPanel({ order, drivers, simNow, nowMs, chosen, onChoose, onClose }: Props) {
+  const [refusal, setRefusal] = useState<string | null>(null);
+  const [action, setAction] = useState<Action>("assign");
+  const { working, run } = useRequest();
+
+  async function send(kind: Action, call: () => Promise<Result<unknown>>) {
+    setAction(kind);
+    setRefusal(null);
+    const result = await run(call);
+    if (!result || result.ok) return;
+    setRefusal(explain(result.failure));
+    onChoose(null);
+  }
+
+  if (!order) {
+    return (
+      <Panel title="Order" onClose={onClose}>
+        <p>This order is no longer there.</p>
+      </Panel>
+    );
+  }
+
+  return (
+    <Panel title={`Order ${order.id}`} onClose={onClose}>
+      <p className="order-status">{statusWords(order)}</p>
+      <Countdown order={order} nowMs={nowMs} />
+      <Facts order={order} drivers={drivers} simNow={simNow} />
+      {refusal && (
+        <p className="problem" role="alert">
+          <AlertMark />
+          {refusal}
+        </p>
+      )}
+      {order.status === "created" && (
+        <>
+          <Assign
+            candidates={freeDrivers(drivers, order.pickup)}
+            chosen={chosen}
+            busy={working ? action : null}
+            onChoose={(driverId) => {
+              setRefusal(null);
+              onChoose(driverId);
+            }}
+            onAssign={(driverId) => void send("assign", () => assignOrder(order.id, driverId))}
+          />
+          <button
+            type="button"
+            className="btn btn-outlined"
+            disabled={working}
+            onClick={() => void send("cancel", () => cancelOrder(order.id))}
+          >
+            {working && action === "cancel" ? "Cancelling order…" : "Cancel order"}
+          </button>
+        </>
+      )}
+    </Panel>
+  );
+}
+
+function statusWords({ status, driver_id, offer, delivered_sim }: Order): string {
+  switch (status) {
+    case "created":
+      return "Needs a driver";
+    case "assigned":
+      return offer ? `Offered to ${driver_id}` : `${driver_id} is going to the pickup`;
+    case "picked_up":
+      return `${driver_id} is going to the drop-off`;
+    case "delivered":
+      return delivered_sim ? `Delivered at ${formatSimClock(Date.parse(delivered_sim))}` : "Delivered";
+    case "cancelled":
+      return "Cancelled";
+  }
+}
+
+/** The 30 seconds to answer are real seconds, not simulated ones (CONTRACTS.md §0). */
+function Countdown({ order: { status, offer }, nowMs }: { order: Order; nowMs: number }) {
+  if (status !== "assigned" || !offer) return null;
+  const seconds = Math.ceil((Date.parse(offer.expires_at) - nowMs) / 1000);
+  return <p>{seconds > 0 ? `${seconds} s left to answer` : "Time is up. Waiting for the server…"}</p>;
+}
+
+function Facts({ order, drivers, simNow }: { order: Order; drivers: DriverSummary[]; simNow: number | null }) {
+  const driver = drivers.find(({ id }) => id === order.driver_id);
+  return (
+    <dl className="order-facts">
+      <Fact label="Pickup">{order.pickup_label}</Fact>
+      <Fact label="Drop-off">{order.dropoff_label}</Fact>
+      <Fact label="Driver">{order.driver_id ? `${order.driver_id} ${driver?.name ?? ""}` : "None yet"}</Fact>
+      <Fact label="Deliver by">{formatSimClock(Date.parse(order.deadline))}</Fact>
+      <Fact label="Expected">{order.eta ? formatSimClock(Date.parse(order.eta)) : "–"}</Fact>
+      {order.delay_min > 0 && <Fact label="Delay">{`${Math.round(order.delay_min)} min`}</Fact>}
+      {order.status === "delivered" && <Fact label="On time">{punctuality(order)}</Fact>}
+      {isLate(order, simNow) && <Fact label="Late">{lateness(order, simNow)}</Fact>}
+    </dl>
+  );
+}
+
+function lateness({ eta, deadline, status }: Order, simNow: number | null): string {
+  if (simNow === null) return "Past the deadline";
+  const over = Math.max(eta ? Date.parse(eta) : simNow, simNow) - Date.parse(deadline);
+  return status === "created" ? `${minutesOver(over)} min past the deadline` : `Will be ${minutesOver(over)} min late`;
+}
+
+function punctuality({ delivered_sim, deadline }: Order): string {
+  if (!delivered_sim) return "–";
+  const over = Date.parse(delivered_sim) - Date.parse(deadline);
+  return over <= 0 ? "Yes" : `No, ${minutesOver(over)} min late`;
+}
+
+function Fact({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div>
+      <dt>{label}</dt>
+      <dd>{children}</dd>
+    </div>
+  );
+}
+
+interface AssignProps {
+  candidates: Candidate[];
+  chosen: string | null;
+  busy: Action | null;
+  onChoose: (driverId: string) => void;
+  onAssign: (driverId: string) => void;
+}
+
+function Assign({ candidates, chosen, busy, onChoose, onAssign }: AssignProps) {
+  const picked = candidates.find(({ id }) => id === chosen);
+  const listed = candidates.slice(0, LISTED_DRIVERS);
+  if (picked && !listed.includes(picked)) listed.push(picked);
+  const unlisted = candidates.length - listed.length;
+  return (
+    <div className="assign">
+      <h3>Choose a driver</h3>
+      {candidates.length === 0 ? (
+        <p className="hint">No free driver is online.</p>
+      ) : (
+        <p className="hint">Nearest to the pickup first, in a straight line. You can also click a free driver on the map.</p>
+      )}
+      {chosen && !picked && <p className="hint">{chosen} is not free and online, so it cannot take this order.</p>}
+      <button
+        type="button"
+        className="btn btn-main"
+        disabled={!picked || busy !== null}
+        onClick={() => picked && onAssign(picked.id)}
+      >
+        {busy === "assign" ? "Assigning…" : picked ? `Assign to ${picked.id}` : "Assign"}
+      </button>
+      <ul aria-label="Free drivers">
+        {listed.map(({ id, name, controller, distanceM }) => (
+          <li key={id}>
+            <button type="button" className="driver-row" aria-pressed={id === chosen} onClick={() => onChoose(id)}>
+              <span className="order-id">{id}</span>
+              <span className="driver-name">
+                {name}
+                {controller === "human" && ", on a phone"}
+              </span>
+              <span>{distanceM === null ? "–" : formatDistance(distanceM)}</span>
+            </button>
+          </li>
+        ))}
+      </ul>
+      {unlisted > 0 && <p className="hint">And {unlisted} more, further away.</p>}
+    </div>
+  );
+}

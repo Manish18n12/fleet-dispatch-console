@@ -1,9 +1,9 @@
 import { ALERT_MARK, MARKER_GRID, type ShapePart } from "./shapes";
 
 /** Draws a marker as SVG. The words next to it say what it means, so screen readers skip it. */
-export function Shape({ parts, size }: { parts: ShapePart[]; size: number }) {
+export function Shape({ parts, size, grid = MARKER_GRID }: { parts: ShapePart[]; size: number; grid?: number }) {
   return (
-    <svg width={size} height={size} viewBox={`0 0 ${MARKER_GRID} ${MARKER_GRID}`} aria-hidden="true">
+    <svg width={size} height={size} viewBox={`0 0 ${grid} ${grid}`} aria-hidden="true">
       {parts.map(({ path, fill = "none", stroke, strokeWidth }, index) => (
         <path key={index} d={path} fill={fill} stroke={stroke} strokeWidth={strokeWidth} strokeLinejoin="round" />
       ))}

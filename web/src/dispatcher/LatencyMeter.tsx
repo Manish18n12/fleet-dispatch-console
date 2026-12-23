@@ -6,7 +6,7 @@ const WINDOW_S = WINDOW_MS / 1000;
 export default function LatencyMeter({ latency }: { latency: LatencyStats }) {
   const { p50, p95, count } = latency;
   return (
-    <section aria-label="Update latency">
+    <section className="latency-meter" aria-label="Update latency">
       <h2>Update latency</h2>
       {p50 === null || p95 === null ? (
         <p className="hint">No GPS updates in the last {WINDOW_S} seconds, so there is nothing to measure.</p>

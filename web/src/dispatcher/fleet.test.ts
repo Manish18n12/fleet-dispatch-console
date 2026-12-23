@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { DispatchMessage, Driver, DriverLocation } from "../contract";
+import { order } from "./testing/orders";
 import { Fleet } from "./fleet";
 
 const driver = (id: string, more: Partial<Driver> = {}): Driver => ({
@@ -14,11 +15,15 @@ const locations = (...points: (Partial<DriverLocation> & { id: string })[]): Dis
   server_sent_at: 0,
   drivers: points.map((point) => ({
     lat: 13.0005, lng: 80.25, sim_ts: "2026-12-23T09:00:10+05:30", sent_at: 1, backlog: false,
-    status: "free", controller: "sim", ...point,
+    ...point,
   })),
 });
 const event = (event_id: number): DispatchMessage => ({
   type: "event", event_id, event_type: "order.created", sim_ts: null, payload: {},
+});
+/** How a driver's status changes now: through an order event, never through a position. */
+const orderEvent = (event_id: number, event_type: string, driver_id: string): DispatchMessage => ({
+  type: "event", event_id, event_type, sim_ts: null, payload: order({ driver_id, status: "assigned" }),
 });
 const clock = (paused: boolean): DispatchMessage => ({
   type: "clock", sim_now: "2026-12-23T09:00:00+05:30", speed: 10, paused,
@@ -50,13 +55,12 @@ describe("event IDs", () => {
 });
 
 describe("driver positions", () => {
-  it("moves only the drivers in the message and takes their new status", () => {
+  it("moves only the drivers in the message", () => {
     const fleet = new Fleet();
     fleet.apply(snapshot(1, [driver("D0001"), driver("D0002")]), 0);
-    fleet.apply(locations({ id: "D0001", status: "busy" }), 1000);
+    fleet.apply(locations({ id: "D0001" }), 1000);
     const [moved, still] = fleet.features(5000).features;
     expect(moved.geometry.coordinates).toEqual([80.25, 13.0005]);
-    expect(moved.properties.status).toBe("busy");
     expect(still.geometry.coordinates).toEqual([80.25, 13]);
     expect(fleet.anyMoving(1500)).toBe(true);
     expect(fleet.anyMoving(5000)).toBe(false);
@@ -125,9 +129,8 @@ describe("latency samples", () => {
     const fleet = new Fleet(onLatency);
     fleet.apply(snapshot(1, [driver("D0001"), driver("D0002")]), 0);
     fleet.apply(locations({ id: "D0001", sent_at: 900 }, { id: "D0002", sent_at: 500, backlog: true }), 1000);
-    fleet.apply(locations({ id: "D0001", sent_at: 900, status: "busy" }), 1250);
+    fleet.apply(locations({ id: "D0001", sent_at: 900 }), 1250);
     expect(onLatency.mock.calls).toEqual([[100, 1000]]);
-    expect(fleet.counts(1250).busy).toBe(1);
   });
 });
 
@@ -138,7 +141,7 @@ describe("markers", () => {
     const fleet = new Fleet();
     fleet.apply(snapshot(1, [driver("D0001", { status: "busy" })]), 0);
     expect(marker(fleet, 0)).toMatchObject({ marker: "busy-unknown", heading: 0 });
-    fleet.apply(locations({ id: "D0001", status: "busy", lat: 13, lng: 80.2506 }), 1000);
+    fleet.apply(locations({ id: "D0001", lat: 13, lng: 80.2506 }), 1000);
     expect(marker(fleet, 1000).marker).toBe("busy");
     expect(marker(fleet, 1000).heading).toBeCloseTo(90, 0);
   });
@@ -148,7 +151,7 @@ describe("markers", () => {
     fleet.apply(snapshot(1, [driver("D0001")]), 0);
     fleet.apply(locations({ id: "D0001", lat: 12.9995 }), 1000);
     expect(marker(fleet, 1000)).toMatchObject({ marker: "free", heading: 0 });
-    fleet.apply(locations({ id: "D0001", lat: 12.9995, status: "busy" }), 1250);
+    fleet.apply(orderEvent(2, "order.accepted", "D0001"), 1250);
     expect(marker(fleet, 1250)).toMatchObject({ marker: "busy", heading: 180 });
   });
 
@@ -156,7 +159,9 @@ describe("markers", () => {
     const fleet = new Fleet();
     fleet.apply(snapshot(1, [driver("D0001", { status: "busy", online: false })]), 0);
     expect(marker(fleet, 0).marker).toBe("offline");
-    expect(fleet.places(0)).toEqual([{ activity: "offline", position: { lat: 13, lng: 80.25 } }]);
+    expect(fleet.places(0)).toEqual([
+      { id: "D0001", name: "D0001", controller: "sim", activity: "offline", position: { lat: 13, lng: 80.25 } },
+    ]);
   });
 
   it("goes straight to the last point with reduced motion", () => {
@@ -165,5 +170,65 @@ describe("markers", () => {
     fleet.apply(locations({ id: "D0001" }), 1000);
     expect(fleet.features(1000).features[0].geometry.coordinates).toEqual([80.25, 13]);
     expect(fleet.features(1000, true).features[0].geometry.coordinates).toEqual([80.25, 13.0005]);
+  });
+});
+
+describe("driver status", () => {
+  const busy = (fleet: Fleet) => fleet.places(0)[0].activity;
+  const started = () => {
+    const fleet = new Fleet();
+    fleet.apply(snapshot(1, [driver("D0001")]), 0);
+    return fleet;
+  };
+
+  it("is not undone by a position message that arrives after the assignment", () => {
+    const fleet = started();
+    fleet.apply(orderEvent(2, "order.assigned", "D0001"), 0);
+    // An old server, or an old message in flight, may still carry a status. It must not be read.
+    const late = { ...locations({ id: "D0001" }), drivers: [{ id: "D0001", lat: 13, lng: 80.25, sim_ts: "", sent_at: 2, backlog: false, status: "free" }] };
+    fleet.apply(late as DispatchMessage, 1000);
+    expect(busy(fleet)).toBe("offered");
+  });
+
+  it("follows the event table, and frees the previous driver on reject and timeout", () => {
+    const fleet = started();
+    const returned = (event_id: number, event_type: string): DispatchMessage => ({
+      type: "event", event_id, event_type, sim_ts: null,
+      payload: { ...order({ status: "created", driver_id: null }), previous_driver_id: "D0001" },
+    });
+    const steps: [DispatchMessage, string][] = [
+      [orderEvent(2, "order.assigned", "D0001"), "offered"],
+      [returned(3, "order.rejected"), "free"],
+      [orderEvent(4, "order.assigned", "D0001"), "offered"],
+      [returned(5, "order.offer_expired"), "free"],
+      [orderEvent(6, "order.assigned", "D0001"), "offered"],
+      [orderEvent(7, "order.accepted", "D0001"), "busy"],
+      [orderEvent(8, "order.picked_up", "D0001"), "busy"],
+      [orderEvent(9, "order.delivered", "D0001"), "free"],
+    ];
+    for (const [message, status] of steps) {
+      fleet.apply(message, 0);
+      expect(busy(fleet)).toBe(status);
+    }
+    fleet.apply(orderEvent(6, "order.assigned", "D0001"), 0); // an old event again changes nothing
+    expect(busy(fleet)).toBe("free");
+  });
+
+  it("takes the controller from driver.control", () => {
+    const fleet = started();
+    fleet.apply({ type: "event", event_id: 2, event_type: "driver.control", sim_ts: null, payload: { driver_id: "D0001", controller: "human" } }, 0);
+    expect(fleet.places(0)[0].controller).toBe("human");
+  });
+
+  it("marks a busy driver with a late order, and rings the selected one", () => {
+    const fleet = started();
+    fleet.apply(clock(true), 0);
+    fleet.apply(orderEvent(2, "order.accepted", "D0001"), 0);
+    expect(fleet.features(0).features[0].properties).toMatchObject({ marker: "busy-unknown", selected: false });
+    fleet.apply(
+      { type: "event", event_id: 3, event_type: "order.eta_updated", sim_ts: null, payload: { order_id: "O00001", new_eta: "2026-12-23T11:00:00+05:30" } },
+      0,
+    );
+    expect(fleet.features(0, false, "D0001").features[0].properties).toMatchObject({ marker: "late-unknown", selected: true });
   });
 });

@@ -80,7 +80,8 @@ it("closes the problem form when the note is sent", async () => {
   await press("Report a problem");
   await userEvent.type(await screen.findByRole("textbox"), "Flat tyre");
   await press("Send note");
-  expect(document.activeElement).toBe(await button("Report a problem"));
+  const report = await button("Report a problem"); // wait first: the focus moves when the form closes
+  await waitFor(() => expect(document.activeElement).toBe(report));
   expect(screen.queryByRole("textbox")).toBeNull();
   await waitFor(() => {
     const notes = server.handled.filter(({ message }) => message.item.kind === "voice_note");

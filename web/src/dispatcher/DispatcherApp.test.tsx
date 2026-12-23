@@ -10,6 +10,8 @@ const map = vi.hoisted(() => ({
   setZones: vi.fn(),
   setFreeByZone: vi.fn(),
   setDrivers: vi.fn(),
+  setPins: vi.fn(),
+  click: (_at: { lat: number; lng: number }, _driverId: string | null) => {},
   loadBasemap: vi.fn(),
   destroy: vi.fn(),
   reportBasemap: (_status: BasemapStatus) => {},
@@ -21,11 +23,13 @@ vi.mock("./fleetMap", () => ({
     setZones = map.setZones;
     setFreeByZone = map.setFreeByZone;
     setDrivers = map.setDrivers;
+    setPins = map.setPins;
     loadBasemap = map.loadBasemap;
     destroy = map.destroy;
-    constructor(_container: HTMLElement, onBasemap: (status: BasemapStatus) => void) {
+    constructor(_container: HTMLElement, onBasemap: (status: BasemapStatus) => void, onClick: typeof map.click) {
       if (map.broken) throw new Error("no WebGL");
       map.reportBasemap = onBasemap;
+      map.click = onClick;
     }
   },
 }));
@@ -82,7 +86,7 @@ it("shows waiting states first, then live drivers, zones, clock and latency", as
     {
       type: "locations",
       server_sent_at: Date.now(),
-      drivers: [{ id: "D0001", lat: 13, lng: 80.25, sim_ts: "", sent_at: Date.now(), backlog: false, status: "busy", controller: "sim" }],
+      drivers: [{ id: "D0001", lat: 13, lng: 80.25, sim_ts: "", sent_at: Date.now(), backlog: false }],
     },
   );
   expect(connection()).toBe("Live");

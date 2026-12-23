@@ -8,16 +8,27 @@
   font: 15px/20px var(--font);
   font-variant-numeric: tabular-nums;
 }
-.dispatcher :is(h1, h2, p, dl, dd) {
+.dispatcher :is(h1, h2, h3, p, dl, dd, ul) {
   margin: 0;
   padding: 0;
 }
-.dispatcher :is(h1, h2) {
+/* Three clear steps of text: title 17, body 15, small 13. */
+.dispatcher h1 {
   font-size: 15px;
-  font-weight: 600;
+  font-weight: 700;
+}
+.dispatcher h2 {
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 22px;
+}
+.dispatcher h3 {
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 18px;
 }
 .dispatcher .btn {
-  height: 32px;
+  min-height: 36px;
   padding: 0 var(--space-3);
   font-weight: 600;
 }
@@ -86,17 +97,37 @@
   color: var(--white);
 }
 
+/* The order list takes the room that is left and scrolls inside it. */
 .dispatcher aside {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
   overflow-y: auto;
   padding: 0 var(--space-4);
   border-right: var(--rule);
 }
-.dispatcher aside section {
-  display: grid;
-  gap: var(--space-2);
-  padding: var(--space-4) 0;
+.dispatcher aside :is(.zones, .latency-meter) {
+  flex: none;
+  padding: var(--space-3) 0;
+  border-top: var(--rule);
 }
-.dispatcher aside section + section {
+.dispatcher aside .zones {
+  display: grid;
+  gap: var(--space-1);
+}
+/* The title and both numbers share one line, so the order list gets the height. */
+.dispatcher aside .latency-meter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+}
+.dispatcher .latency-meter .hint {
+  flex-basis: 100%;
+}
+.dispatcher .fleet-line {
+  flex: none;
+  padding: var(--space-2) 0;
   border-top: var(--rule);
 }
 .dispatcher table {
@@ -105,7 +136,7 @@
   table-layout: fixed;
 }
 .dispatcher :is(th, td) {
-  height: 32px;
+  height: 24px;
   padding: 0;
   text-align: right;
   font-weight: 600;
@@ -118,7 +149,7 @@
   border-top: var(--rule);
 }
 .dispatcher tfoot tr {
-  border-top: var(--edge);
+  border-top: 1px solid var(--line-strong);
 }
 .dispatcher th[scope="row"] {
   text-align: left;
@@ -144,7 +175,7 @@
 }
 .dispatcher thead svg {
   display: block;
-  margin: 0 0 2px auto;
+  margin: 0 0 0 auto;
 }
 .dispatcher .latency {
   display: flex;
@@ -155,7 +186,7 @@
   font-size: 13px;
 }
 .dispatcher .latency dd {
-  margin-right: var(--space-4);
+  margin-right: var(--space-1);
   font-weight: 600;
 }
 .dispatcher .latency .over-target,
@@ -179,6 +210,9 @@
   text-align: center;
 }
 /* Both notices are over the sea when the page opens, so they cover no zone and no driver. */
+.dispatcher :is(.notice-top, .notice-bottom) .notice {
+  box-shadow: var(--shadow);
+}
 .dispatcher .notice-top {
   position: absolute;
   top: 12px;
@@ -206,11 +240,16 @@
   top: 0;
   left: 0;
   display: flex;
-  gap: var(--space-4);
-  justify-content: space-between;
-  padding: var(--space-1) var(--space-2);
-  font-weight: 600;
+  gap: var(--space-2);
+  padding: 2px var(--space-2);
+  box-shadow: var(--shadow);
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 18px;
   white-space: nowrap;
+}
+.dispatcher .zone-board span + span {
+  font-weight: 400;
 }
 
 /* MapLibre's own controls. The selectors are long to win over its style sheet, which loads later. */
@@ -219,17 +258,17 @@
 }
 .dispatcher div.maplibregl-ctrl-group:not(:empty) {
   overflow: hidden;
-  border: 1px solid var(--ink);
+  border: var(--rule);
   border-radius: var(--corner);
   background: var(--white);
-  box-shadow: none;
+  box-shadow: var(--shadow);
 }
 .dispatcher .maplibregl-ctrl-group button {
   width: 32px;
   height: 32px;
 }
 .dispatcher .maplibregl-ctrl-group button + button {
-  border-top: 1px solid var(--ink);
+  border-top: var(--rule);
 }
 .dispatcher .maplibregl-ctrl-group button:not(:disabled):hover {
   background: var(--rest);
@@ -247,9 +286,10 @@
 .dispatcher .maplibregl-ctrl.maplibregl-ctrl-attrib {
   margin: 0 12px 12px;
   padding: 2px var(--space-2);
-  border: 1px solid var(--ink);
+  border: var(--rule);
   border-radius: var(--corner);
   background: var(--white);
+  box-shadow: var(--shadow);
   font-size: 13px;
   line-height: 18px;
 }

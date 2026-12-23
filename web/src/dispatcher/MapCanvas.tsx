@@ -3,7 +3,7 @@ import type { ZoneCollection } from "../contract";
 import Notice from "../Notice";
 import { prefersReducedMotion } from "../reducedMotion";
 import type { Fleet } from "./fleet";
-import { FleetMap, type BasemapStatus } from "./fleetMap";
+import { FleetMap, type BasemapStatus, type MapClick, type Pin } from "./fleetMap";
 import type { FreeByZone } from "./zoneBoards";
 
 /** 30 frames a second looks smooth at city zoom and costs half of 60. */
@@ -15,10 +15,16 @@ interface Props {
   fleet: Fleet;
   zones: ZoneCollection | null;
   freeByZone: FreeByZone;
+  pins: Pin[];
+  selectedDriverId: string | null;
+  onClick: MapClick;
 }
 
-export default function MapCanvas({ fleet, zones, freeByZone }: Props) {
+export default function MapCanvas({ fleet, zones, freeByZone, pins, selectedDriverId, onClick }: Props) {
   const container = useRef<HTMLDivElement>(null);
+  // The map is made once, so it calls whatever handler is current.
+  const click = useRef(onClick);
+  click.current = onClick;
   const [map, setMap] = useState<FleetMap | null>(null);
   const [basemap, setBasemap] = useState<BasemapStatus>("loading");
   const [mapError, setMapError] = useState(false);
@@ -26,7 +32,7 @@ export default function MapCanvas({ fleet, zones, freeByZone }: Props) {
   useEffect(() => {
     let created: FleetMap;
     try {
-      created = new FleetMap(container.current!, setBasemap);
+      created = new FleetMap(container.current!, setBasemap, (at, driverId) => click.current(at, driverId));
     } catch (error) {
       console.error(error);
       setMapError(true);
@@ -48,19 +54,23 @@ export default function MapCanvas({ fleet, zones, freeByZone }: Props) {
   }, [map, freeByZone]);
 
   useEffect(() => {
+    map?.setPins(pins);
+  }, [map, pins]);
+
+  useEffect(() => {
     if (!map) return;
     let lastDrawMs = 0;
     const draw = () => {
       const now = Date.now();
       if (now - lastDrawMs >= (fleet.anyMoving(now) ? FRAME_MS : IDLE_FRAME_MS)) {
-        map.setDrivers(fleet.features(now, prefersReducedMotion()));
+        map.setDrivers(fleet.features(now, prefersReducedMotion(), selectedDriverId));
         lastDrawMs = now;
       }
       frame = requestAnimationFrame(draw);
     };
     let frame = requestAnimationFrame(draw);
     return () => cancelAnimationFrame(frame);
-  }, [map, fleet]);
+  }, [map, fleet, selectedDriverId]);
 
   return (
     <>

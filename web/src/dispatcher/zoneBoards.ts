@@ -1,9 +1,7 @@
 import type { ZoneCollection } from "../contract";
 import { boundsOf, type Bounds } from "./zoneGeometry";
 
-const GAP_TO_ZONE_PX = 8;
-const GAP_TO_MAP_EDGE_PX = 12;
-const MIN_VISIBLE_PX = 40;
+const INSET_PX = 6;
 
 /** Free drivers by zone ID, or null while they are not known. */
 export type FreeByZone = ReadonlyMap<string, number> | null;
@@ -21,18 +19,16 @@ export interface ScreenBox {
 }
 
 /**
- * Where the top left corner of a board goes: outside the zone, so it covers no driver in it, or against the
- * map's edge when there is no room. Null when too little of the zone is visible.
+ * Where the top left corner of a board goes: in the top left of the part of its zone that is visible.
+ * Null when that part is too small to hold it.
  */
 export function boardPosition(zone: ScreenBox, board: Size, map: Size): { x: number; y: number } | null {
+  const left = Math.max(0, zone.left);
   const top = Math.max(0, zone.top);
-  const bottom = Math.min(map.height, zone.bottom);
-  const visibleWidth = Math.min(map.width, zone.right) - Math.max(0, zone.left);
-  if (bottom - top < MIN_VISIBLE_PX || visibleWidth < MIN_VISIBLE_PX) return null;
-  return {
-    x: Math.round(Math.max(GAP_TO_MAP_EDGE_PX, zone.left - GAP_TO_ZONE_PX - board.width)),
-    y: Math.round((top + bottom - board.height) / 2),
-  };
+  const width = Math.min(map.width, zone.right) - left;
+  const height = Math.min(map.height, zone.bottom) - top;
+  if (width < board.width + 2 * INSET_PX || height < board.height + 2 * INSET_PX) return null;
+  return { x: Math.round(left + INSET_PX), y: Math.round(top + INSET_PX) };
 }
 
 interface Board {

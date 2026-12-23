@@ -26,7 +26,7 @@ interface Props {
 export default function ZoneTable({ zones, retry, zoneCounts, allDrivers, unknown }: Props) {
   const noZone = zoneCounts && zoneCounts.zones.length > 0 && hasDrivers(zoneCounts.noZone) ? zoneCounts.noZone : null;
   return (
-    <section aria-labelledby="zone-table-title">
+    <section className="zones" aria-labelledby="zone-table-title">
       <h2 id="zone-table-title">Drivers by zone</h2>
       <table aria-labelledby="zone-table-title">
         <thead>
@@ -34,7 +34,7 @@ export default function ZoneTable({ zones, retry, zoneCounts, allDrivers, unknow
             <td />
             {COLUMNS.map(({ activity, label }) => (
               <th key={activity} scope="col">
-                <Shape parts={MARKERS[activity]} size={22} />
+                <Shape parts={MARKERS[activity]} size={18} />
                 {label}
               </th>
             ))}

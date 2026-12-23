@@ -8,27 +8,31 @@
   --late: #b3121a;
   --white: #ffffff;
   --land: #eef0ee;
-  --water: #d3dbdd;
-  --road: #b4bcbf;
+  --water: #cbe0ef;
+  --road: #a6b0b5;
   --road-small: #cdd3d5;
   --rest: #e3e7e7;
   --ink-hover: #38434a;
   --ink-press: #0e1214;
+  --line: #d5dadc; /* around boards and panels */
+  --line-strong: #7c878d; /* around controls: 3:1 on white and on land */
 
   --space-1: 4px;
   --space-2: 8px;
   --space-3: 12px;
   --space-4: 16px;
   --space-6: 24px;
-  --corner: 4px;
-  --rule: 1px solid var(--road-small);
-  --edge: 2px solid var(--ink);
+  --corner: 8px;
+  --rule: 1px solid var(--line);
+  --control-edge: 1px solid var(--line-strong);
+  --stone-edge: 2px solid var(--ink);
+  --shadow: 0 2px 10px rgb(28 35 38 / 0.18); /* only on things that float over the map */
   --font: "Overpass Variable", "Segoe UI", "Noto Sans", sans-serif;
 }
 
 .btn {
   box-sizing: border-box;
-  border: var(--edge);
+  border: var(--control-edge);
   border-radius: var(--corner);
   font: inherit;
   cursor: pointer;
@@ -36,6 +40,7 @@
   -webkit-tap-highlight-color: transparent;
 }
 .btn-main {
+  border-color: var(--ink);
   background: var(--ink);
   color: var(--white);
 }
@@ -74,7 +79,7 @@
 /* A white sign board: zone names and notices. */
 .board {
   box-sizing: border-box;
-  border: var(--edge);
+  border: var(--rule);
   border-radius: var(--corner);
   background: var(--white);
   color: var(--ink);
@@ -83,7 +88,7 @@
   display: flex;
   gap: var(--space-3);
   align-items: center;
-  padding: var(--space-2) var(--space-3);
+  padding: var(--space-3) var(--space-4);
 }
 .notice p {
   flex: 1;
