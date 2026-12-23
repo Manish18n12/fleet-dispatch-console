@@ -77,7 +77,7 @@ def main(argv: list[str] | None = None) -> int:
     except KeyboardInterrupt:
         log("Stopped.")
         return 130
-    brief = {k: v for k, v in summary.items() if k not in ("delivered", "orders_not_delivered")}
+    brief = {k: v for k, v in summary.items() if k not in ("delivered", "orders_not_delivered", "decisions")}
     log("Finished: " + json.dumps(brief))
     if args.summary_file:
         args.summary_file.write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")

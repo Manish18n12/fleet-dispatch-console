@@ -291,6 +291,7 @@ future (same limit as GPS, §4.1), not before the order was created, and for del
 ```jsonc
 { "order_id": "O00012",
   "source": "llm" | "rule" | "rule_fallback",    // rule_fallback = LLM was asked but failed; shown as a label
+  "model": "openai/gpt-oss-120b" | null,         // which model ranked them; null when the rule did
   "suggestions": [
     { "rank": 1, "driver_id": "D0007", "eta_to_pickup_min": 6.5, "distance_to_pickup_m": 2100,
       "deadline_slack_min": 22, "reason": "Closest free driver, 22 min of slack." }
@@ -573,6 +574,11 @@ Both runs use exactly the same rules; only `dispatch` differs:
 - `total_km` = sum of the **road-route lengths** of every leg driven (to pickup, then to dropoff),
   from the road graph, not from noisy GPS. The same number is sent as `distance_m` on deliver.
 
+- The AI run uses one model only (`LLM_PROVIDERS=groq`) and waits for the free quota instead of giving up
+  (`LLM_MAX_WAIT_S`, `LLM_TOTAL_TIMEOUT_S`), so Gemini or the rule does not quietly answer for it.
+- On time: `delivered_sim <= deadline`. `avg_late_min`: mean of (delivered - deadline) over the **late** orders only;
+  `total_late_min` is their sum. An order not delivered when the run ends counts as late until the end of the run.
+
 ### 6.3 Road speeds: one file for everyone
 `simulator/data/road_speeds.json` (in the backend: `/roads/road_speeds.json`, same read-only mount):
 ```json
@@ -610,7 +616,9 @@ so an ETA matches when the simulated driver really arrives. Nobody hard-codes sp
 { "run_at": "…", "scenario": "compare_40_orders", "seed": 42, "drivers": 10, "orders": 40,
   "model": "openai/gpt-oss-120b",
   "runs": {
-    "rule": { "on_time": 31, "late": 9, "on_time_pct": 77.5, "total_km": 182.4, "avg_late_min": 6.1 },
+    "rule": { "on_time": 31, "late": 9, "on_time_pct": 77.5, "total_km": 182.4, "avg_late_min": 6.1,
+              "total_late_min": 54.9, "not_delivered": 0, "decisions": [ {"ref", "order_id", "driver_id", "source", "model"} ],
+              "orders": [ {"ref", "order_id", "driver_id", "late_min", "km", "delivered"} ] },
     "ai":   { "on_time": …,  "late": …, "on_time_pct": …,    "total_km": …,     "avg_late_min": …, "fallback_decisions": 0 } },   // rank-1 choices of the ai run that the rule made, because the AI failed
   "why": "…" }
 

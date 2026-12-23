@@ -12,6 +12,7 @@ from websockets.exceptions import ConnectionClosed, WebSocketException
 RETRY_S = 3.0
 REPLACED_RUN_CODE = 4002  # close code: another run was started after ours (CONTRACTS.md §0, "Runs")
 REST_TIMEOUT_S = 15.0
+SUGGESTIONS_TIMEOUT_S = 200.0  # in the comparison the backend may wait for the free AI quota
 
 
 class BackendError(Exception):
@@ -141,9 +142,10 @@ class HttpBackend:
 
     # --- REST -------------------------------------------------------------------------------
 
-    async def _request(self, method: str, path: str, body: dict | None = None, params: dict | None = None) -> dict:
+    async def _request(self, method: str, path: str, body: dict | None = None, params: dict | None = None,
+                       timeout_s: float = REST_TIMEOUT_S) -> dict:
         try:
-            response = await self._http.request(method, path, json=body, params=params)
+            response = await self._http.request(method, path, json=body, params=params, timeout=timeout_s)
         except httpx.TransportError as exc:
             raise BackendUnavailable(str(exc) or type(exc).__name__) from exc
         if response.is_success:
@@ -154,7 +156,7 @@ class HttpBackend:
         return await self._request("POST", "/api/orders", body)
 
     async def suggestions(self, order_id: str, mode: str) -> dict:
-        return await self._request("POST", f"/api/orders/{order_id}/suggestions", {"mode": mode})
+        return await self._request("POST", f"/api/orders/{order_id}/suggestions", {"mode": mode}, timeout_s=SUGGESTIONS_TIMEOUT_S)
 
     async def assign(self, order_id: str, driver_id: str, source: str) -> dict:
         return await self._request("POST", f"/api/orders/{order_id}/assign", {"driver_id": driver_id, "source": source})

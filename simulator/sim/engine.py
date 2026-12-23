@@ -28,6 +28,7 @@ class OrderState:
     order_id: str | None = None
     driver_id: str | None = None
     distance_m: float | None = None
+    ranked_by: dict | None = None  # who chose the driver: {"source", "model"} from the suggestions reply
 
 
 class Simulation:
@@ -252,7 +253,8 @@ class Simulation:
         mode = self.sc.dispatch
         while (state := self._oldest_waiting()) is not None and any(d.is_free for d in self.drivers.values()):
             try:
-                suggestions = (await self.backend.suggestions(state.order_id, mode)).get("suggestions") or []
+                reply = await self.backend.suggestions(state.order_id, mode)
+                suggestions = reply.get("suggestions") or []
                 if not suggestions:
                     return
                 chosen = suggestions[0]["driver_id"]
@@ -264,6 +266,7 @@ class Simulation:
                 log(f"Dispatch of {state.spec.ref} did not go through, will retry: {exc}")
                 return
             state.status, state.driver_id = "assigned", chosen
+            state.ranked_by = {"source": reply.get("source"), "model": reply.get("model")}
             # The same offer also arrives on the socket; receive_offer ignores the second copy.
             self._on_offer({"order_id": state.order_id, "driver_id": chosen, "pickup": _latlng(state.pickup),
                             "dropoff": _latlng(state.dropoff)}, now_s)
@@ -390,6 +393,8 @@ class Simulation:
             "total_km": round(sum(s.distance_m or 0 for s in delivered) / 1000, 3),
             "delivered": [{"ref": s.spec.ref, "order_id": s.order_id, "driver_id": s.driver_id, "distance_m": s.distance_m}
                           for s in delivered],
+            "decisions": [{"ref": s.spec.ref, "order_id": s.order_id, "driver_id": s.driver_id, **s.ranked_by}
+                          for s in self.orders if s.ranked_by],
         }
 
 

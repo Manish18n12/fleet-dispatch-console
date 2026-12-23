@@ -181,3 +181,12 @@ def test_an_arrival_the_backend_did_not_hear_is_reported_again(net, action, prob
     sim.backend.order_action = lose_the_first_two
     summary = asyncio.run(sim.run())
     assert len(failures) == 2 and summary["orders_delivered"] == 1
+
+
+def test_the_summary_says_who_ranked_the_driver_of_every_order(net):
+    scenario, _ = two_node_scenario(net)
+    sim = Simulation(scenario, net, DryRunBackend(net, io.StringIO()), pace=False)
+    summary = asyncio.run(sim.run())
+    done = summary["delivered"][0]
+    assert summary["decisions"] == [
+        {"ref": "t-01", "order_id": done["order_id"], "driver_id": done["driver_id"], "source": "rule", "model": None}]
