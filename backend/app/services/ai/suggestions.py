@@ -1,6 +1,5 @@
 """Top 3 drivers for a new order: PostGIS finds 10, the LLM ranks them, a simple rule is the backup."""
 
-import asyncio
 import json
 import logging
 from dataclasses import asdict, dataclass
@@ -10,15 +9,18 @@ from typing import Annotated, Any, Literal, Protocol
 import asyncpg
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
+from app.errors import Refused
 from app.services.ai.client import LLMClient, LLMUnavailable
 from app.services.ai.guard import normalise_ids
 from app.services.ai.incidents import ROAD_INCIDENTS
+from app.services.ai.reasons import is_true
 from app.services.views import ONLINE_SQL
 
 log = logging.getLogger(__name__)
 
 CANDIDATE_COUNT = 10
 TOP = 3
+MAX_REASON_CHARS = 140
 
 ORDER_SQL = """
 SELECT o.status, o.zone_id, o.deadline, c.sim_now,
@@ -52,7 +54,9 @@ Put the driver first who is most likely to deliver on time while driving little:
 - A short road time to the pickup is good.
 - waiting_orders_within_2km: that driver may be needed there, so between similar drivers choose the one with fewer.
 - active_incidents_within_1km: roads near that driver may be slow.
-Give each driver one short reason (at most 100 characters) that uses only the numbers given.
+Give each driver one short reason (at most 100 characters) in plain words that a dispatcher understands: say what makes
+this driver better or worse than the others, for example "Closest, and no other order is waiting nearby". Use only facts
+and numbers that were given. Do not just list the numbers: the dispatcher already sees them.
 Do not write IDs in a reason. Use each driver once."""
 
 
@@ -68,18 +72,18 @@ class RoadLeg:
     metres: float
 
 
+@dataclass(frozen=True)
+class RoadTrips:
+    """None means that no road joins the two places."""
+
+    delivery_min: float | None  # pickup to dropoff
+    to_pickup: list[RoadLeg | None]  # one per driver, in the order they were given
+
+
 class RoadEta(Protocol):
-    """Drive time and road distance from start to end. None when no road joins them."""
+    """Asked once for all drivers, because they share the pickup: that costs one search instead of ten."""
 
-    async def __call__(self, start: LatLng, end: LatLng) -> RoadLeg | None: ...
-
-
-class OrderNotFound(Exception):
-    """404"""
-
-
-class OrderNotOpen(Exception):
-    """409: only an order with status `created` can get suggestions."""
+    async def __call__(self, drivers: list[LatLng], pickup: LatLng, dropoff: LatLng) -> RoadTrips: ...
 
 
 class Suggestion(BaseModel):
@@ -94,6 +98,7 @@ class Suggestion(BaseModel):
 class Suggestions(BaseModel):
     order_id: str
     source: Literal["llm", "rule", "rule_fallback"]
+    model: str | None  # which LLM ranked them; None when the rule did
     suggestions: list[Suggestion]
 
 
@@ -112,7 +117,7 @@ class _RankedDriver(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
 
     driver_id: str
-    reason: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=140)]
+    reason: Annotated[str, StringConstraints(strip_whitespace=True)]
 
 
 class _Ranking(BaseModel):
@@ -124,7 +129,7 @@ class _Ranking(BaseModel):
 async def suggest_drivers(
     pool: asyncpg.Pool, llm: LLMClient, road_eta: RoadEta, order_id: str, mode: Literal["ai", "rule"]
 ) -> Suggestions:
-    """Raises OrderNotFound or OrderNotOpen. LLM trouble never raises: the source becomes `rule_fallback`."""
+    """Refused: 404 or 409 for the order. LLM trouble never raises: the source becomes `rule_fallback`."""
     async with pool.acquire() as conn:
         order = await _open_order(conn, order_id)
         rows = await conn.fetch(
@@ -134,20 +139,24 @@ async def suggest_drivers(
     if mode == "rule" or not candidates:  # with nobody to rank, the LLM is not asked and has not failed
         return _by_rule(order_id, candidates, "rule")
     try:
-        ranking = await _rank_with_llm(llm, order["zone_id"], candidates)
+        ranking, model = await _rank_with_llm(llm, order["zone_id"], candidates)
     except (LLMUnavailable, ValueError) as exc:
         log.warning("Suggestions for %s use the rule fallback: %s", order_id, type(exc).__name__)
         return _by_rule(order_id, candidates, "rule_fallback")
     by_id = {c.driver_id: c for c in candidates}
-    return _suggestions(order_id, "llm", [(by_id[r.driver_id], r.reason) for r in ranking.ranking])
+    ranked = [(by_id[r.driver_id], _true_reason(by_id[r.driver_id], r.reason, candidates)) for r in ranking.ranking]
+    # The AI may name fewer than 3; the nearest of the others fill the list, and its own choice stays on top.
+    chosen = {r.driver_id for r in ranking.ranking}
+    ranked += [(c, _rule_reason(c)) for c in candidates if c.driver_id not in chosen]
+    return _suggestions(order_id, "llm", ranked[:TOP], model)
 
 
 async def _open_order(conn: asyncpg.Connection, order_id: str) -> asyncpg.Record:
     order = await conn.fetchrow(ORDER_SQL, order_id)
     if order is None:
-        raise OrderNotFound(order_id)
+        raise Refused(404, "order_not_found", f"There is no order {order_id}.")
     if order["status"] != "created":
-        raise OrderNotOpen(order_id)
+        raise Refused(409, "order_not_open", f"Order {order_id} is not waiting for a driver any more.")
     return order
 
 
@@ -157,12 +166,10 @@ async def _add_road_times(order: asyncpg.Record, rows: list[asyncpg.Record], roa
         return []
     pickup = LatLng(order["pickup_lat"], order["pickup_lng"])
     dropoff = LatLng(order["dropoff_lat"], order["dropoff_lng"])
-    delivery, *legs = await asyncio.gather(
-        road_eta(pickup, dropoff), *(road_eta(LatLng(row["lat"], row["lng"]), pickup) for row in rows)
-    )
-    if delivery is None:
+    trips = await road_eta([LatLng(row["lat"], row["lng"]) for row in rows], pickup, dropoff)
+    if trips.delivery_min is None:
         return []
-    spare_min = _minutes_between(order["sim_now"], order["deadline"]) - delivery.minutes
+    spare_min = _minutes_between(order["sim_now"], order["deadline"]) - trips.delivery_min
     candidates = [
         Candidate(
             driver_id=row["id"],
@@ -173,13 +180,16 @@ async def _add_road_times(order: asyncpg.Record, rows: list[asyncpg.Record], roa
             waiting_orders_within_2km=row["waiting_orders"],
             active_incidents_within_1km=row["active_incidents"],
         )
-        for row, leg in zip(rows, legs, strict=True)
+        for row, leg in zip(rows, trips.to_pickup, strict=True)
         if leg is not None
     ]
     return sorted(candidates, key=lambda c: (c.eta_to_pickup_min, c.distance_to_pickup_m, c.driver_id))
 
 
-async def _rank_with_llm(llm: LLMClient, delivery_zone: str | None, candidates: list[Candidate]) -> _Ranking:
+async def _rank_with_llm(
+    llm: LLMClient, delivery_zone: str | None, candidates: list[Candidate]
+) -> tuple[_Ranking, str]:
+    """The ranking and the model that made it."""
     # No order ID and no clock time in the prompt: the same situation in a rerun then hits the cache.
     data = {
         "drivers_wanted": min(TOP, len(candidates)),
@@ -193,21 +203,18 @@ async def _rank_with_llm(llm: LLMClient, delivery_zone: str | None, candidates: 
     ids = [c.driver_id for c in candidates]
     reply = await llm.complete(messages, json_schema=_ranking_schema(ids))
     try:
-        return check_ranking(reply.text, set(ids))
+        return check_ranking(reply.text, set(ids)), reply.model
     except ValueError:
         llm.forget(reply)
         raise
 
 
 def check_ranking(text: str, candidate_ids: set[str]) -> _Ranking:
-    """Raises ValueError unless every driver is a candidate, named once, with a short clean reason."""
+    """Raises ValueError unless every driver is a candidate, named once. A bad reason does not cost the ranking."""
     ranking = _Ranking.model_validate_json(text)  # its ValidationError is a ValueError
     ids = [item.driver_id for item in ranking.ranking]
     if len(set(ids)) != len(ids) or not set(ids) <= candidate_ids:
         raise ValueError("the ranking has a repeated or unknown driver")
-    for item in ranking.ranking:
-        if not normalise_ids(item.reason)[1] <= candidate_ids:
-            raise ValueError("a reason names an unknown driver or order")
     return ranking
 
 
@@ -230,6 +237,15 @@ def _by_rule(order_id: str, candidates: list[Candidate], source: Literal["rule",
     return _suggestions(order_id, source, [(c, _rule_reason(c)) for c in candidates[:TOP]])
 
 
+def _true_reason(candidate: Candidate, reason: str, candidates: list[Candidate]) -> str:
+    """The AI's order counts, but words that do not fit the numbers are replaced by the plain facts."""
+    known_ids = normalise_ids(reason)[1] <= {c.driver_id for c in candidates}
+    if 1 <= len(reason) <= MAX_REASON_CHARS and known_ids and is_true(reason, candidate, [c for c in candidates if c is not candidate]):
+        return reason
+    log.warning("An AI reason for %s did not fit the data and was replaced", candidate.driver_id)
+    return _rule_reason(candidate)
+
+
 def _rule_reason(candidate: Candidate) -> str:
     slack = candidate.deadline_slack_min
     outcome = f"{slack:g} min of slack" if slack >= 0 else f"about {-slack:g} min late"
@@ -237,11 +253,15 @@ def _rule_reason(candidate: Candidate) -> str:
 
 
 def _suggestions(
-    order_id: str, source: Literal["llm", "rule", "rule_fallback"], ranked: list[tuple[Candidate, str]]
+    order_id: str,
+    source: Literal["llm", "rule", "rule_fallback"],
+    ranked: list[tuple[Candidate, str]],
+    model: str | None = None,
 ) -> Suggestions:
     return Suggestions(
         order_id=order_id,
         source=source,
+        model=model,
         suggestions=[
             Suggestion(
                 rank=rank,

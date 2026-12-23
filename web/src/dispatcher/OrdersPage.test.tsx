@@ -15,6 +15,7 @@ vi.mock("./fleetMap", () => ({
     setDrivers = () => {};
     setPins = map.setPins;
     setDriverLines = () => {};
+    setIncidents = () => {};
     destroy = () => {};
     constructor(_container: HTMLElement, _onBasemap: unknown, onClick: Click) {
       map.click = onClick;
@@ -29,11 +30,15 @@ const driver = (id: string, more: Partial<Driver> = {}): Driver => ({
 const answer = (status: number, body: unknown) => new Response(JSON.stringify(body), { status });
 const refusal = (status: number, code: string, message: string) => answer(status, { error: { code, message } });
 const posts = vi.fn<(url: string, body: unknown) => Promise<Response>>();
+// The order panel also asks for suggestions; these tests are about the manual list, so that call never ends.
+const suggestions = () => new Promise<Response>(() => {});
 
 beforeEach(() => {
   vi.stubGlobal("WebSocket", FakeWebSocket);
   vi.stubGlobal("fetch", (url: string, options?: RequestInit) =>
-    options?.method === "POST"
+    url.endsWith("/suggestions")
+      ? suggestions()
+      : options?.method === "POST"
       ? posts(url, options.body && JSON.parse(String(options.body)))
       : Promise.resolve(answer(200, { type: "FeatureCollection", features: [] })),
   );

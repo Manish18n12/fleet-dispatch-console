@@ -1,10 +1,11 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import type { Order } from "../contract";
 import { AlertMark } from "../Shape";
 import { assignOrder, cancelOrder, explain, type Result } from "./orderApi";
 import { formatDistance, freeDrivers, isLate, minutesOver, type Candidate } from "./orderLists";
 import type { DriverSummary } from "./fleet";
 import Panel from "./Panel";
+import Suggestions from "./Suggestions";
 import { formatSimClock } from "./simClock";
 import { useRequest } from "./useRequest";
 
@@ -20,16 +21,25 @@ interface Props {
   /** The driver picked in the list or on the map. */
   chosen: string | null;
   onChoose: (driverId: string | null) => void;
+  /** The incident that delayed this order. */
+  incidentId: string | undefined;
+  /** A suggested driver to ring on the map, or null. */
+  onPoint: (driverId: string | null) => void;
   onOpenDriver: (driverId: string) => void;
+  onOpenIncident: (incidentId: string) => void;
   onClose: () => void;
 }
 
-type Action = "assign" | "cancel";
+type Action = "assign" | "cancel" | { suggested: string };
 
-export default function OrderPanel({ order, drivers, simNow, nowMs, chosen, onChoose, onOpenDriver, onClose }: Props) {
+export default function OrderPanel({ order, drivers, simNow, nowMs, chosen, onChoose, onClose, ...links }: Props) {
+  const { incidentId, onPoint, onOpenDriver, onOpenIncident } = links;
   const [refusal, setRefusal] = useState<string | null>(null);
   const [action, setAction] = useState<Action>("assign");
   const { working, run } = useRequest();
+  // The ring goes away with the list, also when the line under the pointer is removed.
+  const open = order?.status === "created";
+  useEffect(() => () => onPoint(null), [open, onPoint]);
 
   async function send(kind: Action, call: () => Promise<Result<unknown>>) {
     setAction(kind);
@@ -52,7 +62,14 @@ export default function OrderPanel({ order, drivers, simNow, nowMs, chosen, onCh
     <Panel title={`Order ${order.id}`} onClose={onClose}>
       <p className="order-status">{statusWords(order)}</p>
       <Countdown order={order} nowMs={nowMs} />
-      <Facts order={order} drivers={drivers} simNow={simNow} onOpenDriver={onOpenDriver} />
+      <Facts
+        order={order}
+        drivers={drivers}
+        simNow={simNow}
+        incidentId={incidentId}
+        onOpenDriver={onOpenDriver}
+        onOpenIncident={onOpenIncident}
+      />
       {refusal && (
         <p className="problem" role="alert">
           <AlertMark />
@@ -61,6 +78,16 @@ export default function OrderPanel({ order, drivers, simNow, nowMs, chosen, onCh
       )}
       {order.status === "created" && (
         <>
+          <Suggestions
+            orderId={order.id}
+            drivers={drivers}
+            busy={working}
+            assigning={working && typeof action === "object" ? action.suggested : null}
+            onPoint={onPoint}
+            onAssign={(driverId, source) =>
+              void send({ suggested: driverId }, () => assignOrder(order.id, driverId, source))
+            }
+          />
           <Assign
             candidates={freeDrivers(drivers, order.pickup)}
             chosen={chosen}
@@ -107,9 +134,11 @@ function Countdown({ order: { status, offer }, nowMs }: { order: Order; nowMs: n
   return <p>{seconds > 0 ? `${seconds} s left to answer` : "Time is up. Waiting for the server…"}</p>;
 }
 
-type FactsProps = Pick<Props, "drivers" | "simNow" | "onOpenDriver"> & { order: Order };
+type FactsProps = Pick<Props, "drivers" | "simNow" | "incidentId" | "onOpenDriver" | "onOpenIncident"> & {
+  order: Order;
+};
 
-function Facts({ order, drivers, simNow, onOpenDriver }: FactsProps) {
+function Facts({ order, drivers, simNow, incidentId, onOpenDriver, onOpenIncident }: FactsProps) {
   const driver = drivers.find(({ id }) => id === order.driver_id);
   return (
     <dl className="order-facts">
@@ -130,6 +159,13 @@ function Facts({ order, drivers, simNow, onOpenDriver }: FactsProps) {
       <Fact label="Deliver by">{formatSimClock(Date.parse(order.deadline))}</Fact>
       <Fact label="Expected">{order.eta ? formatSimClock(Date.parse(order.eta)) : "–"}</Fact>
       {order.delay_min > 0 && <Fact label="Delay">{`${Math.round(order.delay_min)} min`}</Fact>}
+      {incidentId && order.delay_min > 0 && (
+        <Fact label="Incident">
+          <button type="button" className="link-btn" onClick={() => onOpenIncident(incidentId)}>
+            {incidentId}
+          </button>
+        </Fact>
+      )}
       {order.status === "delivered" && <Fact label="On time">{punctuality(order)}</Fact>}
       {isLate(order, simNow) && <Fact label="Late">{lateness(order, simNow)}</Fact>}
     </dl>

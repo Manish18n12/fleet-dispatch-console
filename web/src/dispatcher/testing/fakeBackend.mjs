@@ -13,6 +13,9 @@
  *   /test/orders     40 orders in all three groups        /test/no-orders  none
  *   /test/taken      the next assignment is refused: another dispatcher was first
  *   /test/lines-fail route and trail answer 503          /test/lines-ok   they work again
+ *   /test/incident   a driver with a job reports traffic (also POST /api/incidents {driver_id, text})
+ *   /test/ai-down    suggestions and copilot answer by rule  /test/ai-up     by "AI" again
+ *   /test/ai-slow    AI answers take 8 s                     /test/ai-fail   they answer 503
  */
 import { createServer } from "node:http";
 import { WebSocketServer } from "ws";
@@ -41,6 +44,9 @@ let orders = [];
 let orderNo = 0;
 let taken = false;
 let linesFail = false;
+let incidents = [];
+/** "up", "down" (rule fallback), "slow" or "fail". */
+let ai = "up";
 /** Recent points per driver, [lng, lat]. At 10x, 180 real seconds are 30 simulated minutes. */
 const trails = new Map();
 const TRAIL_POINTS = 180;
@@ -230,11 +236,85 @@ function handleOrders(url, body) {
   return [200, order];
 }
 
+/** CONTRACTS.md §2.2: up to 3 online free drivers, nearest first. */
+function suggest(order) {
+  if (order.status !== "created") return [409, { error: { code: "order_not_open", message: `Order ${order.id} is not open.` } }];
+  const metres = (driver) => Math.round(Math.hypot(driver.lat - order.pickup.lat, driver.lng - order.pickup.lng) * 111_320);
+  const suggestions = drivers
+    .filter((driver) => driver.status === "free")
+    .sort((a, b) => metres(a) - metres(b))
+    .slice(0, 3)
+    .map((driver, i) => ({
+      rank: i + 1,
+      driver_id: driver.id,
+      eta_to_pickup_min: Math.round(metres(driver) / 500) / 1,
+      distance_to_pickup_m: metres(driver),
+      deadline_slack_min: 22 - i * 13,
+      reason: ai === "down" ? "Nearest free driver." : "Closest free driver with time to spare before the deadline.",
+    }));
+  return [200, { order_id: order.id, source: ai === "down" ? "rule_fallback" : "llm", suggestions }];
+}
+
+/** CONTRACTS.md §2.3, about late orders only. */
+function copilot({ question }) {
+  const late = orders.filter((order) => order.driver_id && order.eta && Date.parse(order.eta) > Date.parse(order.deadline)).slice(0, 3);
+  const rejected = /joke|weather/i.test(question);
+  const list = late.map((o) => `${o.driver_id} (${o.id}, ${Math.ceil((Date.parse(o.eta) - Date.parse(o.deadline)) / 60_000)} min late)`);
+  return [200, {
+    answer: rejected
+      ? "I couldn't answer that from live data."
+      : list.length > 0 ? `${list.length} orders will miss their deadline: ${list.join(", ")}.` : "No order will be late.",
+    ids: rejected ? { drivers: [], orders: [], zones: [] } : { drivers: late.map((o) => o.driver_id), orders: late.map((o) => o.id), zones: [] },
+    tool_calls: rejected ? [] : [{ name: "orders_at_risk", args: { zone_id: "Z-NORTH" } }],
+    source: rejected ? "rejected" : ai === "down" ? "rule_fallback" : "llm",
+    sim_now: simNow(),
+  }];
+}
+
+/** CONTRACTS.md §2.4, rule 1 only: the reporting driver's own order. */
+function report(driverId, text) {
+  const driver = drivers.find(({ id }) => id === driverId);
+  if (!driver) return [404, { error: { code: "driver_not_found", message: `No driver ${driverId}.` } }];
+  const affected = orders.filter((o) => o.driver_id === driverId && (o.status === "assigned" || o.status === "picked_up"));
+  const incident = {
+    id: `I${String(incidents.length + 1).padStart(5, "0")}`,
+    driver_id: driverId,
+    type: "traffic",
+    location_text: "Anna Salai flyover",
+    loc: { lat: driver.lat, lng: driver.lng },
+    expected_delay_min: 15,
+    raw_text: text,
+    source: ai === "down" ? "rule" : "llm",
+    sim_ts: simNow(),
+    affected_order_ids: affected.map((o) => o.id),
+  };
+  incidents.push(incident);
+  emit("incident.created", incident);
+  for (const order of affected) {
+    const oldEta = order.eta;
+    const newEta = new Date(Date.parse(oldEta ?? simNow()) + 15 * 60_000).toISOString();
+    Object.assign(order, { eta: newEta, delay_min: order.delay_min + 15 });
+    emit("order.eta_updated", { order_id: order.id, old_eta: oldEta, new_eta: newEta, delay_min: order.delay_min, incident_id: incident.id });
+  }
+  return [201, incident];
+}
+
+/** POSTs that the AI is behind: slow or broken on request. Returns [HTTP status, body, delay]. */
+function handleAi(url, body) {
+  if (ai === "fail") return [503, { error: { code: "ai_down", message: "The AI service is not available." } }, 0];
+  const delay = ai === "slow" ? 8000 : 300;
+  if (url === "/api/copilot") return [...copilot(body), delay];
+  const id = url.split("/")[3];
+  const order = orders.find((candidate) => candidate.id === id);
+  if (!order) return [404, { error: { code: "order_not_found", message: `No order ${id}.` } }, 0];
+  return [...suggest(order), delay];
+}
+
 const snapshot = () => ({
   type: "snapshot",
   last_event_id: lastEventId,
   orders,
-  incidents: [],
+  incidents,
   drivers: drivers.map((driver) => ({
     id: driver.id,
     name: `Driver ${driver.id}`,
@@ -270,6 +350,14 @@ setInterval(() => emit("driver.control", { driver_id: "D0002", controller: "sim"
 
 const resend = () => broadcast(snapshot());
 const switches = {
+  "/test/incident": () => {
+    const busy = drivers.find((d) => orders.some((o) => o.driver_id === d.id && o.status !== "delivered"));
+    report((busy ?? drivers[1]).id, "Heavy traffic, I am stuck near the flyover.");
+  },
+  "/test/ai-up": () => (ai = "up"),
+  "/test/ai-down": () => (ai = "down"),
+  "/test/ai-slow": () => (ai = "slow"),
+  "/test/ai-fail": () => (ai = "fail"),
   "/test/orders": () => (seedOrders(), resend()),
   "/test/no-orders": () => ((orders = []), resend()),
   "/test/taken": () => (taken = true),
@@ -289,6 +377,8 @@ const switches = {
     placeDrivers();
     orders = [];
     orderNo = 0;
+    incidents = [];
+    ai = "up";
     broadcast({ type: "hello", ...clock() });
     broadcast(snapshot());
   },
@@ -306,10 +396,16 @@ const server = createServer((request, response) => {
     switches[request.url]();
     return reply(200, { ok: true });
   }
-  if (request.method === "POST" && request.url.startsWith("/api/orders")) {
+  if (request.method === "POST" && /^\/api\/(orders|copilot|incidents)/.test(request.url)) {
     let text = "";
     request.on("data", (chunk) => (text += chunk));
-    request.on("end", () => reply(...handleOrders(request.url, text ? JSON.parse(text) : {})));
+    request.on("end", () => {
+      const body = text ? JSON.parse(text) : {};
+      if (request.url === "/api/incidents") return reply(...report(body.driver_id, body.text));
+      if (!/copilot|suggestions/.test(request.url)) return reply(...handleOrders(request.url, body));
+      const [status, answer, delay] = handleAi(request.url, body);
+      setTimeout(() => reply(status, answer), delay);
+    });
     return;
   }
   return reply(404, { error: { code: "not_found", message: "Not in the fake backend." } });

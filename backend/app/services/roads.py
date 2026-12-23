@@ -74,9 +74,9 @@ class RoadPath:
 class Roads:
     def __init__(self, graph: nx.DiGraph, edges: list[Edge], coords: dict[str, LatLng], default_mps: float) -> None:
         self._default_mps = default_mps
-        self._graph = graph
+        self.graph = graph
         self._edges = edges
-        self._coords = coords
+        self.coords = coords
 
     @classmethod
     def load(cls, path: Path | None = None) -> "Roads":
@@ -116,38 +116,38 @@ class Roads:
 
     def nearest_junction(self, point: LatLng) -> str:
         """Drivers stop at junctions, so this is where a pickup or dropoff really happens (as in the simulator)."""
-        return min(self._coords, key=lambda n: (haversine_m(*point, *self._coords[n]), int(n)))
+        return min(self.coords, key=lambda n: (haversine_m(*point, *self.coords[n]), int(n)))
 
     def seconds_from(self, point: LatLng, junction: str) -> float:
         """Driving time from any point to a junction. On a two-way road the faster direction counts."""
         here = self.nearest_junction(point)
-        if haversine_m(*point, *self._coords[here]) <= AT_JUNCTION_M:
+        if haversine_m(*point, *self.coords[here]) <= AT_JUNCTION_M:
             return self.seconds_between(here, junction)
         road = self.nearest(point)
         ahead, share = road.edge, road.share
         times = [(1 - share) * ahead.seconds + self.seconds_between(ahead.end, junction)]
-        if self._graph.has_edge(ahead.end, ahead.start):
-            back = self._graph[ahead.end][ahead.start]["edge"]
+        if self.graph.has_edge(ahead.end, ahead.start):
+            back = self.graph[ahead.end][ahead.start]["edge"]
             times.append(share * back.seconds + self.seconds_between(ahead.start, junction))
         return min(times)
 
     def seconds_between(self, start: str, end: str) -> float:
-        path = nx.shortest_path(self._graph, start, end, weight="length")
-        return sum(self._graph[u][v]["edge"].seconds for u, v in zip(path, path[1:]))
+        path = nx.shortest_path(self.graph, start, end, weight="length")
+        return sum(self.graph[u][v]["edge"].seconds for u, v in zip(path, path[1:]))
 
     def path(self, start: LatLng, end: LatLng) -> RoadPath:
         """The road line between two places, with both places as its ends so a vehicle on it never jumps."""
         junctions = [self.nearest_junction(place) for place in (start, end)]
         for place, junction in zip((start, end), junctions, strict=True):
-            if haversine_m(*place, *self._coords[junction]) > MAX_JUNCTION_DISTANCE_M:
+            if haversine_m(*place, *self.coords[junction]) > MAX_JUNCTION_DISTANCE_M:
                 raise Refused(422, "not_near_a_road", "A place is more than 5 km from every road we know.")
         try:
-            path = nx.shortest_path(self._graph, *junctions, weight="length")
+            path = nx.shortest_path(self.graph, *junctions, weight="length")
         except nx.NetworkXNoPath:
             raise Refused(404, "no_path", "There is no road between these places.") from None
-        edges = [self._graph[u][v]["edge"] for u, v in zip(path, path[1:])]
-        points = [start, self._coords[junctions[0]], *(point for edge in edges for point in edge.points), end]
-        off_road_m = sum(haversine_m(*place, *self._coords[j]) for place, j in zip((start, end), junctions))
+        edges = [self.graph[u][v]["edge"] for u, v in zip(path, path[1:])]
+        points = [start, self.coords[junctions[0]], *(point for edge in edges for point in edge.points), end]
+        off_road_m = sum(haversine_m(*place, *self.coords[j]) for place, j in zip((start, end), junctions))
         return RoadPath(
             tuple(p for i, p in enumerate(points) if i in (0, len(points) - 1) or p != points[i - 1]),
             sum(edge.seconds for edge in edges) + off_road_m / self._default_mps,

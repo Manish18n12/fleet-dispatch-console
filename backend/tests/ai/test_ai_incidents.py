@@ -28,6 +28,7 @@ async def test_a_good_reply_is_used(fake, reply_with):
         {"expected_delay_min": float("nan")},
         {"location_text": ""},
         {"location_text": "x" * 201},
+        {"location_text": "Anna Salai \x00"},  # Postgres could not save it
         {"driver_id": "D0001"},
     ],
 )
@@ -100,12 +101,25 @@ async def test_affected_orders_follow_the_contract(pool, fleet):
     await fleet.order("delivered", "D0005")
     await fleet.order("created")
     for driver_id, lng in (("D0002", 80.254), ("D0003", 80.256), ("D0005", 80.25), ("D0009", 80.20)):
+        await fleet.driver(driver_id, 13.05, lng)  # at the start of the route
         await set_route(pool, driver_id, lng)
     async with pool.acquire() as conn:
-        for kind in ("traffic", "accident", "road_closed", "weather"):
-            assert await find_affected_orders(conn, "D0009", kind, 13.10, 80.25) == [
-                AffectedOrder(near, "D0002"), AffectedOrder(own, "D0009"),
-            ]
-        for kind in ("vehicle_issue", "customer", "other"):
-            assert await find_affected_orders(conn, "D0009", kind, 13.10, 80.25) == [AffectedOrder(own, "D0009")]
-        assert await find_affected_orders(conn, "D0010", "customer", 13.10, 80.25) == []
+        assert await find_affected_orders(conn, "D0009", own, True, 13.10, 80.25) == [
+            AffectedOrder(near, "D0002"), AffectedOrder(own, "D0009"),
+        ]
+        assert await find_affected_orders(conn, "D0009", own, False, 13.10, 80.25) == [AffectedOrder(own, "D0009")]
+        assert await find_affected_orders(conn, "D0010", None, False, 13.10, 80.25) == []
+        # The order went to another driver after the note: this driver's puncture is not their problem.
+        assert await find_affected_orders(conn, "D0009", near, False, 13.10, 80.25) == []
+
+
+@pytest.mark.asyncio
+async def test_a_driver_who_is_past_the_place_is_not_delayed(pool, fleet):
+    """The route goes north past the incident at lat 13.10. 0.008 degrees is about 890 m, 0.003 about 330 m."""
+    order_id = await fleet.order("picked_up", "D0002")
+    await set_route(pool, "D0002", 80.25)
+    async with pool.acquire() as conn:
+        for lat, expected in ((13.06, [order_id]), (13.103, [order_id]), (13.108, []), (13.12, [])):
+            await fleet.driver("D0002", lat, 80.25)
+            found = await find_affected_orders(conn, "D0009", None, True, 13.10, 80.25)
+            assert [order.order_id for order in found] == expected, lat

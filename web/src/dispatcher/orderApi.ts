@@ -18,19 +18,30 @@ export type Result<T> = { ok: true; value: T } | { ok: false; failure: Failure }
 
 export const createOrder = (body: OrderDraftBody): Promise<Result<Order>> => post("/api/orders", body);
 
-export const assignOrder = (orderId: string, driverId: string): Promise<Result<unknown>> =>
-  post(`/api/orders/${encodeURIComponent(orderId)}/assign`, { driver_id: driverId, source: "manual" });
+/** Who chose the driver: the dispatcher alone, the AI's ranking, or the nearest driver rule. */
+export type AssignSource = "manual" | "ai" | "rule";
+
+export const assignOrder = (orderId: string, driverId: string, source: AssignSource = "manual"): Promise<Result<unknown>> =>
+  post(`/api/orders/${encodeURIComponent(orderId)}/assign`, { driver_id: driverId, source });
 
 export const cancelOrder = (orderId: string): Promise<Result<unknown>> =>
   post(`/api/orders/${encodeURIComponent(orderId)}/cancel`);
 
-async function post<T>(url: string, body?: unknown): Promise<Result<T>> {
+interface PostOptions {
+  /** Cancels the request, instead of the usual time limit. */
+  signal?: AbortSignal;
+  /** What to say when nothing usable came back. */
+  noAnswer?: string;
+}
+
+export async function post<T>(url: string, body?: unknown, options: PostOptions = {}): Promise<Result<T>> {
+  const { signal = AbortSignal.timeout(TIMEOUT_MS), noAnswer } = options;
   try {
     const response = await fetch(url, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: body === undefined ? undefined : JSON.stringify(body),
-      signal: AbortSignal.timeout(TIMEOUT_MS),
+      signal,
     });
     const answer: unknown = await response.json().catch(() => null);
     if (response.ok && answer !== null) return { ok: true, value: answer as T };
@@ -38,7 +49,7 @@ async function post<T>(url: string, body?: unknown): Promise<Result<T>> {
   } catch {
     return {
       ok: false,
-      failure: { code: "network", message: "The server did not answer. Check the order before you try again." },
+      failure: { code: "network", message: noAnswer ?? "The server did not answer. Check the order before you try again." },
     };
   }
 }

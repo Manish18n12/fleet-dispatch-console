@@ -1,0 +1,154 @@
+/* Suggestions, copilot and incidents. docs/DESIGN.md section 8. */
+.dispatcher .map-tools {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  z-index: 3;
+  display: flex;
+  gap: var(--space-2);
+}
+.dispatcher .map-tools .btn {
+  box-shadow: var(--shadow);
+}
+/* With the panel open the top notice comes to the left, under the two buttons. */
+.dispatcher .with-panel .notice-top {
+  top: 60px;
+}
+
+.dispatcher :is(.suggestions, .examples, .answers, .exchange) {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.dispatcher .section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.dispatcher :is(.suggestions ol, .incident-list, .affected) {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.dispatcher .suggestions li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 2px var(--space-2);
+  align-items: center;
+  padding: var(--space-2) 0;
+  border-top: var(--rule);
+}
+.dispatcher .suggestion-driver {
+  overflow-wrap: anywhere;
+  font-weight: 600;
+}
+.dispatcher .suggestion-driver span {
+  font-weight: 400;
+}
+.dispatcher :is(.suggestion-numbers, .suggestion-reason) {
+  grid-column: 1 / -1;
+  overflow-wrap: anywhere;
+}
+.dispatcher .suggestion-reason {
+  color: var(--slate);
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.dispatcher .panel-foot {
+  flex: none;
+  margin-top: auto;
+  padding: var(--space-3) var(--space-4);
+  border-top: var(--rule);
+}
+.dispatcher .ask {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.dispatcher .ask label {
+  font-weight: 600;
+}
+.dispatcher .ask input {
+  width: 0;
+}
+.dispatcher .examples .btn {
+  padding-block: var(--space-2);
+  font-weight: 400;
+  text-align: left;
+}
+.dispatcher .answers {
+  gap: var(--space-4);
+}
+.dispatcher .exchange + .exchange {
+  padding-top: var(--space-3);
+  border-top: var(--rule);
+}
+.dispatcher .question {
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.dispatcher .answer {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.dispatcher .incident-row {
+  display: grid;
+  grid-template-columns: 56px minmax(0, 1fr) auto;
+  gap: 0 var(--space-2);
+  align-items: center;
+  width: 100%;
+  min-height: 44px;
+  padding: 2px var(--space-1);
+  border: 1px solid transparent;
+  border-radius: var(--corner);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.dispatcher .incident-row:hover {
+  background: var(--rest);
+}
+.dispatcher .incident-row:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: -3px;
+}
+.dispatcher .incident-row .order-place {
+  grid-column: 1 / -1;
+}
+.dispatcher blockquote {
+  margin: var(--space-1) 0 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.dispatcher .affected li {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr) auto;
+  gap: var(--space-2);
+  align-items: center;
+  min-height: 32px;
+  border-top: var(--rule);
+}
+
+/* A white square board with an ink "!" on the map. */
+.dispatcher .incident-board {
+  box-sizing: border-box;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border: 2px solid var(--ink);
+  border-radius: var(--space-1);
+  background: var(--white);
+  box-shadow: var(--shadow);
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 16px;
+  cursor: pointer;
+}
+.dispatcher .picking .incident-board {
+  cursor: crosshair;
+}

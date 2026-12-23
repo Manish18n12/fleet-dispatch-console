@@ -1,7 +1,9 @@
 import type { ClockState, Controller, DispatchMessage, Driver, DriverLocation, DriverStatus, LatLng } from "../contract";
+import type { Incident } from "../contract";
 import type { MarkerName } from "../shapes";
 import { headingAt, nextHeading, type Heading } from "./heading";
 import { isMoving, moveTo, positionAt, type Motion } from "./motion";
+import { IncidentStore } from "./incidentStore";
 import { isLate } from "./orderLists";
 import { OrderStore, type DriverChange } from "./orderStore";
 import { readClock, simNowMs, type SimClock } from "./simClock";
@@ -70,6 +72,7 @@ export class Fleet {
   clock: SimClock | null = null;
   hasSnapshot = false;
   readonly orders = new OrderStore();
+  readonly incidents = new IncidentStore();
   private drivers = new Map<string, DriverState>();
   private lastMessageMs = 0;
   private pausedAtMs: number | null = null;
@@ -84,6 +87,7 @@ export class Fleet {
         return this.applyClock(message, nowMs);
       case "snapshot":
         this.orders.replace(message.orders);
+        this.incidents.replace(message.incidents);
         return this.applySnapshot(message.drivers, message.last_event_id, nowMs);
       case "locations":
         return message.drivers.forEach((point) => this.applyPoint(point, nowMs));
@@ -168,6 +172,7 @@ export class Fleet {
   private applyEvent({ event_id, event_type, payload }: Extract<DispatchMessage, { type: "event" }>): void {
     if (this.lastEventId !== null && event_id <= this.lastEventId) return;
     this.lastEventId = event_id;
+    if (event_type === "incident.created") return this.incidents.add(payload as Incident);
     const change = this.orders.apply(event_type, payload);
     if (change) this.changeDriver(change);
   }

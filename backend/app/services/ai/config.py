@@ -1,10 +1,13 @@
 """LLM settings from environment variables. No key for a provider means that provider is never called."""
 
+import logging
 import os
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
+
+log = logging.getLogger(__name__)
 
 GROQ_URL = "https://api.groq.com/openai/v1/chat/completions"
 GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"
@@ -36,7 +39,7 @@ class LLMSettings:
     def from_env(cls, env: Mapping[str, str] = os.environ) -> "LLMSettings":
         cache_dir = _value(env, "LLM_CACHE_DIR", "")
         return cls(
-            providers=tuple(p for p in (_groq(env), _gemini(env)) if p.api_key),
+            providers=tuple(p for p in (PROVIDERS[name](env) for name in _provider_names(env)) if p.api_key),
             timeout_s=float(_value(env, "LLM_TIMEOUT_S", "8")),
             max_wait_s=float(_value(env, "LLM_MAX_WAIT_S", "3")),
             total_timeout_s=float(_value(env, "LLM_TOTAL_TIMEOUT_S", "25")),
@@ -53,6 +56,19 @@ def _groq(env: Mapping[str, str]) -> Provider:
 def _gemini(env: Mapping[str, str]) -> Provider:
     model = _value(env, "GEMINI_MODEL", DEFAULT_GEMINI_MODEL)
     return Provider("gemini", GEMINI_URL, model, _value(env, "GEMINI_API_KEY", ""))
+
+
+PROVIDERS: dict[str, Callable[[Mapping[str, str]], Provider]] = {"groq": _groq, "gemini": _gemini}
+
+
+def _provider_names(env: Mapping[str, str]) -> list[str]:
+    """Which providers may be called, first one first. With no known name in the list, all of them."""
+    wanted = [name.strip().lower() for name in env.get("LLM_PROVIDERS", "").split(",") if name.strip()]
+    known = list(dict.fromkeys(name for name in wanted if name in PROVIDERS)) or list(PROVIDERS)
+    if not set(wanted) <= PROVIDERS.keys():
+        # The unknown text is not logged: somebody could have pasted a key on the wrong line.
+        log.warning("LLM_PROVIDERS has an unknown name, which is ignored. Using: %s", ", ".join(known))
+    return known
 
 
 def _value(env: Mapping[str, str], name: str, default: str) -> str:

@@ -27,6 +27,7 @@ vi.mock("./fleetMap", () => ({
     setPins = map.setPins;
     setDriverLines = map.setDriverLines;
     loadBasemap = map.loadBasemap;
+    setIncidents = () => {};
     destroy = map.destroy;
     constructor(_container: HTMLElement, onBasemap: (status: BasemapStatus) => void, onClick: typeof map.click) {
       if (map.broken) throw new Error("no WebGL");

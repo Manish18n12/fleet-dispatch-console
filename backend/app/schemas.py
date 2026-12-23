@@ -3,7 +3,7 @@
 from datetime import datetime, timezone
 from typing import Annotated, Any, Literal
 
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, field_validator
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, StringConstraints, field_validator
 
 DriverId = Annotated[str, Field(pattern=r"^D[0-9]{4,5}$")]
 OrderId = Annotated[str, Field(pattern=r"^O[0-9]{5}$")]
@@ -17,6 +17,11 @@ SimTime = Annotated[
     AwareDatetime, Field(ge=datetime(2000, 1, 1, tzinfo=timezone.utc), lt=datetime(2100, 1, 1, tzinfo=timezone.utc))
 ]
 Seed = Annotated[int, Field(ge=-(2**31), lt=2**31)]  # fits the integer column
+
+# Text a person wrote. Postgres can't store the character NUL, so it is refused here, not in the database.
+NO_NUL = r"^[^\x00]*$"
+NoteText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1000, pattern=NO_NUL)]
+QuestionText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=500, pattern=NO_NUL)]
 
 
 class DriverStart(BaseModel):
@@ -67,6 +72,20 @@ class DriverStep(BaseModel):
 
 class DeliverRequest(DriverStep):
     distance_m: Distance
+
+
+class SuggestionsRequest(BaseModel):
+    mode: Literal["ai", "rule"]
+
+
+class IncidentRequest(BaseModel):
+    driver_id: DriverId
+    text: NoteText
+    sim_ts: SimTime
+
+
+class CopilotRequest(BaseModel):
+    question: QuestionText
 
 
 class ClockMessage(BaseModel):
@@ -134,7 +153,7 @@ class DeliveredItem(BaseModel):
 
 class VoiceNoteItem(BaseModel):
     kind: Literal["voice_note"]
-    text: str = Field(min_length=1, max_length=1000)
+    text: NoteText
 
 
 QueuedItem = Annotated[GpsItem | StepItem | DeliveredItem | VoiceNoteItem, Field(discriminator="kind")]

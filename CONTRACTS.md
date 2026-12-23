@@ -150,6 +150,17 @@ CREATE TABLE incidents (
   sim_ts             timestamptz NOT NULL
 );
 
+-- A note from a driver page, saved before the AI reads it. incident_id is null until then (§2.4).
+CREATE TABLE voice_notes (
+  id          bigserial PRIMARY KEY,
+  driver_id   text NOT NULL REFERENCES drivers(id),
+  text        text NOT NULL,
+  loc         geography(Point, 4326) NOT NULL,             -- where the driver was when the note was saved
+  sim_ts      timestamptz NOT NULL,
+  incident_id text REFERENCES incidents(id),
+  order_id    text REFERENCES orders(id)                   -- the order the driver had then
+);
+
 -- Every order/incident event, for live push and for replay after a dispatcher reconnects.
 CREATE TABLE events (
   event_id   bigserial PRIMARY KEY,
@@ -191,7 +202,7 @@ Driver `status` moves: `free → offered` (assign) → `busy` (accept) → `free
 `offered → free` on reject or timeout. A driver carries one order at a time.
 
 Order `status` moves: `created → assigned → picked_up → delivered`.
-`assigned → created` (driver_id and eta cleared) on reject or timeout. `created → cancelled` by the dispatcher.
+`assigned → created` (driver_id, eta and delay_min cleared) on reject or timeout. `created → cancelled` by the dispatcher.
 Every other jump is refused with 409 and changes nothing. `assigned` covers "offered" and "accepted"; pickup needs an
 accepted order (driver `busy`), so a driver can't pick up an order before answering the offer.
 
@@ -230,11 +241,12 @@ It stays as it is on delivery, so it can be compared with `delivered_sim`.
 | POST | `/api/orders/{id}/pickup` | `{"driver_id", "sim_ts"}` | `Order` | 404, 409 `bad_status` |
 | POST | `/api/orders/{id}/deliver` | `{"driver_id", "sim_ts", "distance_m"}` | `Order` | 404, 409 `bad_status` |
 | POST | `/api/orders/{id}/cancel` | – | `Order` | 404, 409 `order_not_open` |
-| POST | `/api/orders/{id}/suggestions` | `{"mode": "ai"\|"rule"}` | `Suggestions` (§2.2) | 404, 409 order not `created` |
-| POST | `/api/incidents` | `{"driver_id", "text", "sim_ts"}` | `Incident` (201) + `affected_orders: [{order_id, old_eta, new_eta}]` (rules in §2.4) | 404, 422 (text 1–1000 chars) |
+| POST | `/api/orders/{id}/suggestions` | `{"mode": "ai"\|"rule"}` | `Suggestions` (§2.2) | 404 `order_not_found`, 409 `order_not_open` |
+| POST | `/api/incidents` | `{"driver_id", "text", "sim_ts"}` | `Incident` (201) + `affected_orders: [{order_id, old_eta, new_eta}]` (rules in §2.4) | 404 `driver_not_found`, 422 `invalid_request` (text 1–1000 chars) / `bad_sim_ts` |
 | GET | `/api/incidents` | – | `[Incident]` | |
 | POST | `/api/copilot` | `{"question"}` (1–500 chars) | `CopilotAnswer` (§2.3) | 422 |
 | POST | `/api/admin/reset` | `{"scenario", "seed", "start", "speed", "drivers": [{id, name, lat, lng}]}` | `{"ok": true, "run_id": "…"}` – clears orders, assignments, incidents, events and history; replaces drivers with the given list (all `free`, `controller = 'sim'`, `last_sim_ts` = `start`, `last_seen` null so offline, `last_seq` 0); sets `sim_clock` to `start`. **Every simulator run calls this first**, so old `sim_ts` values never block new points. Order and incident numbers start at 1 again (same run, same IDs); `event_id` keeps counting up, so a page never sees an old event number twice. Open dispatcher pages get a fresh `hello` + `snapshot`; open driver tabs get a fresh `hello` (§4.3). | 422 |
+| GET | `/api/admin/load` | – | `{points_received, points_moved, points_refused, batches, db_write_ms_p50, db_write_ms_p95}` since the last reset, for the scale test (§7) | |
 
 The driver page and the simulator call the **same service functions** for accept/reject/pickup/deliver.
 The simulator uses REST; the driver tab uses its WebSocket queue (§4.3).
@@ -281,24 +293,35 @@ future (same limit as GPS, §4.1), not before the order was created, and for del
 ```jsonc
 { "order_id": "O00012",
   "source": "llm" | "rule" | "rule_fallback",    // rule_fallback = LLM was asked but failed; shown as a label
+  "model": "openai/gpt-oss-120b" | null,         // which model ranked them; null when the rule did
   "suggestions": [
     { "rank": 1, "driver_id": "D0007", "eta_to_pickup_min": 6.5, "distance_to_pickup_m": 2100,
       "deadline_slack_min": 22, "reason": "Closest free driver, 22 min of slack." }
   ] }                                             // up to 3; every driver_id is one of the 10 candidates sent to the LLM
 ```
 
+A reason must fit the numbers: "closest" only for the driver with the smallest road time or distance, and no number that
+is not this driver's own. If it does not fit, the AI's rank stays and the reason is replaced by the rule's sentence.
+
 Candidates are **online, free** drivers only (the 10 nearest by PostGIS KNN). None → `suggestions: []`.
 `mode: "rule"` = nearest online free driver by road ETA (this is the "nearest driver" baseline).
 
 ### 2.4 Which orders an incident affects
 
-1. Always: the reporting driver's own active order (`assigned` or `picked_up`).
-2. Only for `traffic`, `accident`, `road_closed`, `weather`: also every other active order whose
+1. Always: the order the driver had when they reported it, if it is still open and still theirs.
+2. Only for `traffic`, `accident`, `road_closed`, `weather`, and only while `sim_ts + expected_delay_min` is not over: also every other active order whose
    driver's **remaining route** (`drivers.route`) passes within 500 m of the incident
-   (`ST_DWithin(route, incident.loc, 500)`).
+   (`ST_DWithin` on the part of the route from the driver's position to its end: a driver who has already passed the place
+   is not delayed).
 3. `vehicle_issue`, `customer`, `other`: rule 1 only.
 
-Each affected order gets `delay_min += expected_delay_min`, a new `eta`, and an `order.eta_updated` event.
+Each affected order gets `delay_min += expected_delay_min`, a new `eta` (old `eta` + the delay), and an
+`order.eta_updated` event. The incident, all new ETAs and all events are saved in one transaction.
+
+**Notes from the driver page.** The AI can need many seconds, and the driver's GPS must not wait for it. So the
+server saves the note in `voice_notes` together with its `seq`, sends the ack, and makes the incident in the
+background. Incident and `voice_notes.incident_id` are saved in one transaction, so a note gives exactly one incident.
+Notes without an incident are done after a server restart. `POST /api/incidents` does the same work and waits for it.
 
 ### 2.3 Copilot
 
@@ -312,7 +335,7 @@ Each affected order gets `delay_min += expected_delay_min`, a new `eta`, and an 
 
 **Guardrail:** every ID matching the §0 regexes in `answer` must appear somewhere in this turn's tool
 results. Every other number must be part of a known ID or a value from the tool results (counts of returned rows
-included), and an answer about drivers or orders needs a tool that returned data about them. If not, retry once with a note to the LLM; if it fails again, return `source: "rejected"` and
+included), and an answer about drivers or orders needs a tool that returned data about them. "Nobody will be late" and "D0007 is free" are compared with what the tools said. If not, retry once with a note to the LLM; if it fails again, return `source: "rejected"` and
 `answer: "I couldn't answer that from live data."`. The LLM never gets raw user text other than the question.
 
 Copilot tools (inputs are validated; outputs are plain JSON from SQL):
@@ -321,7 +344,7 @@ Copilot tools (inputs are validated; outputs are plain JSON from SQL):
 |---|---|---|
 | `zone_summary` | `zone_id?` | same as `/api/zones/summary` |
 | `drivers_in_zone` | `zone_id`, `status?` (`free`, `offered`, `busy`, `offline`) | `{total, shown, drivers: [{id, name, status, online, zone_id, current_order_id}]}` |
-| `orders_at_risk` | `zone_id?` (the zone the order is delivered to) | `{total, shown, orders: [{order_id, driver_id, zone_id, eta, deadline, late_by_min}]}` |
+| `orders_at_risk` | `zone_id?` (the order is delivered there, or its driver is there now) | `{zone_id, total, shown, orders: [{order_id, driver_id, zone_id, driver_zone_id, eta, deadline, late_by_min}]}` |
 | `driver_details` | `driver_id` | `Driver` + `current_order` + `last_incidents` (3, without the text people wrote) |
 | `order_details` | `order_id` | `Order` |
 | `list_zones` | – | `[{id, name}]` (lets the LLM map "North Zone" → `Z-NORTH`) |
@@ -336,7 +359,7 @@ Lists hold at most 25 rows (`shown`) and always give the real `total`, because o
 // Voice note → incident
 { "type": "traffic", "location_text": "near Anna Salai flyover" | null, "expected_delay_min": 15 }
 // Suggestion ranking
-{ "ranking": [ {"driver_id": "D0007", "reason": "≤ 140 chars"} ] }   // 1–3 items, IDs from the candidate list only
+{ "ranking": [ {"driver_id": "D0007", "reason": "≤ 140 chars"} ] }   // 1–3 items, IDs from the candidate list only; a bad reason is replaced (§2.2), missing places are filled by the rule
 ```
 
 Anything else → rule fallback, labelled. All LLM calls use temperature 0 and are cached by a hash of
@@ -501,7 +524,7 @@ A queued `accept` that arrives after `expires_at` is acked `rejected` with `offe
 | `order.picked_up` | `Order` | `driver_id` stays `busy` |
 | `order.delivered` | `Order` (`delivered_sim`, `distance_m`) | `driver_id` → `free` |
 | `order.cancelled` | `Order` | – |
-| `order.eta_updated` | `{order_id, old_eta, new_eta, incident_id}` | – |
+| `order.eta_updated` | `{order_id, old_eta, new_eta, delay_min, incident_id}` | – |
 | `incident.created` | `Incident` | – |
 | `driver.control` | `{driver_id, controller}` | – |
 
@@ -557,6 +580,13 @@ Both runs use exactly the same rules; only `dispatch` differs:
 - `total_km` = sum of the **road-route lengths** of every leg driven (to pickup, then to dropoff),
   from the road graph, not from noisy GPS. The same number is sent as `distance_m` on deliver.
 
+- The AI run uses one model only (`LLM_PROVIDERS=groq`) and waits for the free quota instead of giving up
+  (`LLM_MAX_WAIT_S`, `LLM_TOTAL_TIMEOUT_S`), so Gemini or the rule does not quietly answer for it.
+- A driver accepts in the same moment the order is assigned, in both runs. An offer lives 30 **real** seconds, so it could
+  run out while the paused simulator waits for the AI to rank the next order. `offers_expired` must be 0.
+- On time: `delivered_sim <= deadline`. `avg_late_min`: mean of (delivered - deadline) over the **late** orders only;
+  `total_late_min` is their sum. An order not delivered when the run ends counts as late until the end of the run.
+
 ### 6.3 Road speeds: one file for everyone
 `simulator/data/road_speeds.json` (in the backend: `/roads/road_speeds.json`, same read-only mount):
 ```json
@@ -594,12 +624,26 @@ so an ETA matches when the simulated driver really arrives. Nobody hard-codes sp
 { "run_at": "…", "scenario": "compare_40_orders", "seed": 42, "drivers": 10, "orders": 40,
   "model": "openai/gpt-oss-120b",
   "runs": {
-    "rule": { "on_time": 31, "late": 9, "on_time_pct": 77.5, "total_km": 182.4, "avg_late_min": 6.1 },
-    "ai":   { "on_time": …,  "late": …, "on_time_pct": …,    "total_km": …,     "avg_late_min": …, "fallback_decisions": 0 } },
+    "rule": { "on_time": 31, "late": 9, "on_time_pct": 77.5, "total_km": 182.4, "avg_late_min": 6.1,
+              "run_at": "…", "problems": [],        // anything here means: not a fair run
+              "total_late_min": 54.9, "offers_expired": 0, "not_delivered": 0, "decisions": [ {"ref", "order_id", "driver_id", "source", "model"} ],
+              "orders": [ {"ref", "order_id", "driver_id", "late_min", "km", "delivered"} ] },
+    "ai":   { "on_time": …,  "late": …, "on_time_pct": …,    "total_km": …,     "avg_late_min": …, "fallback_decisions": 0 } },   // rank-1 choices of the ai run that the rule made, because the AI failed
   "why": "…" }
 
-// scale.json
-{ "run_at": "…", "steps": [ {"drivers": 50, "p95_ms": …, "dropped": 0, "backend_cpu_pct": …, "db_write_ms_p95": …} ],
-  "broke_at": 800, "what_broke": "…" }
+// offline.json: driver and dispatcher without a connection, in a real browser
+{ "run_at": "…", "driver": {"offline_s", "items", "gps_points", "sent_again", "lost"},
+  "dispatcher": {"missed_events", "received_events"}, "checks": [ {"name", "passed", "detail"} ] }
+
+// scale.json: one fresh run per step; the last step is the one that failed
+{ "run_at": "…", "speed": 10, "seconds_per_step": 60, "computer": "…",
+  "steps": [ {"drivers": 50, "p50_ms", "p95_ms", "max_ms", "samples",   // in a real Chrome page with the map
+              "server_p95_ms",                                          // for a plain WebSocket, without a map
+              "points_sent", "lost_to_server", "lost_to_page", "refused",
+              "db_write_ms_p50", "db_write_ms_p95",                     // one batch: from first statement to commit
+              "cpu_pct": {"backend": {"avg", "max"}, "db", "web", "simulator"}, "backend_cpu_pct",   // 100 = one core
+              "simulator_own_work_ms_p95", "simulator_tick_ms_p95",     // of the 1000 ms it has per tick
+              "errors", "listener_closed", "failed_because": []} ],
+  "broke_at": 800 | null, "what_broke": "…" | null }
 ```
 (Numbers above are placeholders showing the shape, not results.)

@@ -1,21 +1,34 @@
 """Top 3 drivers: who is a candidate, the LLM ranking check, and the labelled fallback."""
 
 import json
+from collections.abc import Callable
 
 import httpx
 import pytest
 
-from app.services.ai.suggestions import (
-    LatLng, OrderNotFound, OrderNotOpen, RoadLeg, check_ranking, suggest_drivers,
-)
+from app.errors import Refused
+from app.services.ai.suggestions import LatLng, RoadEta, RoadLeg, RoadTrips, check_ranking, suggest_drivers
 
 PICKUP = (13.10, 80.25)
 
 
-async def straight_road(start: LatLng, end: LatLng) -> RoadLeg | None:
+def roads_with(leg: Callable[[LatLng, LatLng], RoadLeg | None]) -> RoadEta:
+    """All trips of one question, each measured with `leg`."""
+
+    async def road_eta(drivers: list[LatLng], pickup: LatLng, dropoff: LatLng) -> RoadTrips:
+        delivery = leg(pickup, dropoff)
+        return RoadTrips(delivery and delivery.minutes, [leg(driver, pickup) for driver in drivers])
+
+    return road_eta
+
+
+def straight_leg(start: LatLng, end: LatLng) -> RoadLeg:
     """1 degree = 111 km, driven at 30 km/h."""
     metres = (abs(start.lat - end.lat) + abs(start.lng - end.lng)) * 111_000
     return RoadLeg(minutes=metres / 500, metres=metres)
+
+
+straight_road = roads_with(straight_leg)
 
 
 def ranking(*pairs: tuple[str, str]) -> dict:
@@ -32,13 +45,13 @@ async def line_up(fleet, count: int) -> None:
 async def test_rule_mode_is_nearest_by_road_and_never_calls_the_llm(pool, fake, fleet):
     await line_up(fleet, 4)
 
-    async def river(start: LatLng, end: LatLng) -> RoadLeg | None:
+    def river(start: LatLng, end: LatLng) -> RoadLeg:
         """D0001 is close in a straight line but has to drive around."""
-        leg = await straight_road(start, end)
+        leg = straight_leg(start, end)
         return RoadLeg(leg.minutes + 20, leg.metres + 9000) if start.lat == pytest.approx(13.101) else leg
 
-    result = await suggest_drivers(pool, fake.client(), river, await fleet.order(), "rule")
-    assert result.source == "rule" and fake.requests == []
+    result = await suggest_drivers(pool, fake.client(), roads_with(river), await fleet.order(), "rule")
+    assert (result.source, result.model) == ("rule", None) and fake.requests == []
     assert [(s.rank, s.driver_id) for s in result.suggestions] == [(1, "D0002"), (2, "D0003"), (3, "D0004")]
     best = result.suggestions[0]
     assert (best.eta_to_pickup_min, best.distance_to_pickup_m) == (0.4, 222)
@@ -56,9 +69,10 @@ async def test_only_online_free_drivers_and_at_most_ten(pool, fake, fleet, reply
     result = await suggest_drivers(pool, fake.client(), straight_road, await fleet.order(), "ai")
     sent = json.loads(fake.bodies()[0]["messages"][1]["content"])
     assert [c["driver_id"] for c in sent["candidates"]] == [f"D{n:04d}" for n in range(4, 14)]
-    assert result.source == "llm"
+    assert (result.source, result.model) == ("llm", "openai/gpt-oss-120b")
     assert [(s.rank, s.driver_id, s.reason) for s in result.suggestions] == [
         (1, "D0013", "Good slack."), (2, "D0004", "Nearest."),
+        (3, "D0005", result.suggestions[2].reason),  # the AI named two; the nearest other driver fills the list
     ]
 
 
@@ -94,9 +108,6 @@ async def test_features_count_waiting_orders_and_active_incidents(pool, fake, fl
     [
         ranking(("D0050", "Not a candidate.")),
         ranking(("D0001", "a"), ("D0001", "b")),
-        ranking(("D0001", "x" * 141)),
-        ranking(("D0001", "  ")),
-        ranking(("D0001", "Better than D0044.")),
         ranking(("D0001", "a"), ("D0002", "b"), ("D0003", "c"), ("D0004", "d")),
         {"ranking": []},
         {"ranking": [{"driver_id": "D0001"}]},
@@ -110,7 +121,7 @@ async def test_a_bad_ranking_uses_the_labelled_rule(pool, fake, fleet, reply_wit
     order_id = await fleet.order()
     fake.script(reply_with["json"](reply), reply_with["json"](ranking(("D0002", "Fine."))))
     result = await suggest_drivers(pool, client, straight_road, order_id, "ai")
-    assert result.source == "rule_fallback"
+    assert (result.source, result.model) == ("rule_fallback", None)
     assert [s.driver_id for s in result.suggestions] == ["D0001", "D0002", "D0003"]
     # The bad reply was not cached, so the next try can succeed.
     assert (await suggest_drivers(pool, client, straight_road, order_id, "ai")).source == "llm"
@@ -142,19 +153,38 @@ async def test_same_situation_in_a_rerun_comes_from_the_cache(pool, fake, fleet,
 @pytest.mark.asyncio
 async def test_unknown_or_closed_order_and_no_road(pool, fake, fleet):
     client = fake.client()
-    with pytest.raises(OrderNotFound):
+    with pytest.raises(Refused, match="no order"):
         await suggest_drivers(pool, client, straight_road, "O99999", "ai")
-    with pytest.raises(OrderNotOpen):
+    with pytest.raises(Refused, match="not waiting"):
         await suggest_drivers(pool, client, straight_road, await fleet.order("assigned", "D0001"), "ai")
 
-    async def no_road(start: LatLng, end: LatLng) -> RoadLeg | None:
-        return None
-
     await fleet.driver("D0001", *PICKUP)
-    result = await suggest_drivers(pool, client, no_road, await fleet.order(), "ai")
+    result = await suggest_drivers(pool, client, roads_with(lambda start, end: None), await fleet.order(), "ai")
     assert (result.source, result.suggestions) == ("rule", [])
+
+
+@pytest.mark.asyncio
+async def test_model_names_the_one_that_really_answered(pool, fake, fleet, reply_with):
+    """Groq is down, so Gemini ranks. The same answer from the cache still names Gemini."""
+    await line_up(fleet, 1)
+    client, order_id = fake.client(), await fleet.order()
+    fake.script(httpx.Response(401), reply_with["json"](ranking(("D0001", "Fine."))))
+    for _ in range(2):
+        result = await suggest_drivers(pool, client, straight_road, order_id, "ai")
+        assert (result.source, result.model) == ("llm", "gemini-3.5-flash-lite")
+    assert fake.hosts() == ["groq", "gemini"]
 
 
 def test_reason_may_name_another_candidate():
     text = json.dumps(ranking(("D0001", "Closer than D0002.")))
     assert check_ranking(text, {"D0001", "D0002"}).ranking[0].driver_id == "D0001"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("bad", ["Shortest distance to the pickup.", "x" * 141, "  ", "Better than D0044."])
+async def test_a_bad_reason_is_replaced_but_the_ai_rank_stays(pool, fake, fleet, reply_with, bad):
+    await line_up(fleet, 3)
+    fake.script(reply_with["json"](ranking(("D0003", bad), ("D0001", "Closest."))))
+    result = await suggest_drivers(pool, fake.client(), straight_road, await fleet.order(), "ai")
+    assert (result.source, [s.driver_id for s in result.suggestions]) == ("llm", ["D0003", "D0001", "D0002"])
+    assert "by road to the pickup" in result.suggestions[0].reason and result.suggestions[1].reason == "Closest."

@@ -103,3 +103,40 @@ export type DispatchMessage =
   | ({ type: "clock" } & ClockState)
   | { type: "ping" }
   | { type: "error"; code: string; message?: string };
+
+/** CONTRACTS.md §2.2. `rule_fallback` means the AI was asked and did not answer. */
+export interface Suggestion {
+  rank: number;
+  driver_id: string;
+  eta_to_pickup_min: number;
+  distance_to_pickup_m: number;
+  /** Negative when the order would be late. */
+  deadline_slack_min: number;
+  reason: string;
+}
+
+export interface Suggestions {
+  order_id: string;
+  source: "llm" | "rule" | "rule_fallback";
+  /** Which model ranked them; null when the rule did. */
+  model: string | null;
+  suggestions: Suggestion[];
+}
+
+/** CONTRACTS.md §2.3. */
+export interface CopilotAnswer {
+  answer: string;
+  ids: { drivers: string[]; orders: string[]; zones: string[] };
+  tool_calls: { name: string; args: Record<string, unknown> }[];
+  source: "llm" | "rule_fallback" | "rejected";
+  sim_now: string;
+}
+
+/** Payload of `order.eta_updated`. */
+export interface EtaUpdate {
+  order_id: string;
+  old_eta: string | null;
+  new_eta: string | null;
+  delay_min: number;
+  incident_id: string;
+}

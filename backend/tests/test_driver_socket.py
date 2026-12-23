@@ -2,6 +2,7 @@
 
 import asyncio
 import time
+from datetime import datetime, timedelta
 from typing import Any
 
 import pytest
@@ -271,9 +272,35 @@ def test_the_page_hears_the_clock(fleet: TestClient) -> None:
         assert read_until(ws, "clock") == {"type": "clock", "sim_now": at(5), "speed": 10, "paused": True}
 
 
-def test_a_problem_note_is_refused_honestly_until_incidents_exist(fleet: TestClient) -> None:
+def test_a_problem_note_is_saved_once_where_the_driver_is(fleet: TestClient, test_db_url: str) -> None:
+    note = {"kind": "voice_note", "text": "Flat tyre'); DROP TABLE orders; --"}
     with fleet.websocket_connect(URL) as ws:
-        assert result(Tab(ws).take_over().queue({"kind": "voice_note", "text": "Flat tyre"})) == "not_available"
+        tab = Tab(ws).take_over()
+        assert result(tab.queue(point())) == "applied"
+        assert result(tab.queue(note)) == "applied"
+        assert result(tab.queue(note, seq=2)) == "duplicate"
+    rows = run_sql(
+        test_db_url,
+        "SELECT v.text, ST_Distance(v.loc, d.last_loc) AS metres FROM voice_notes v JOIN drivers d ON d.id = v.driver_id",
+    )
+    assert [(row["text"], row["metres"]) for row in rows] == [(note["text"], 0)]
+
+
+def test_a_note_from_the_page_gives_the_order_and_the_page_a_later_eta(fleet: TestClient) -> None:
+    with fleet.websocket_connect(URL) as ws:
+        tab = Tab(ws).take_over()
+        assert result(tab.queue(point())) == "applied"
+        order_id = new_order(fleet)
+        assert assign(fleet, order_id) == 200
+        assert tab.step("accept", order_id) == "applied"
+        before = fleet.get("/api/orders").json()[0]
+        assert result(tab.queue({"kind": "voice_note", "text": "Puncture, 25 minutes delay"})) == "applied"
+        while (told := read_until(ws, "order")["order"])["delay_min"] == 0:
+            pass
+    incident = fleet.get("/api/incidents").json()[0]
+    assert (incident["type"], incident["source"], incident["affected_order_ids"]) == ("vehicle_issue", "rule", [order_id])
+    assert told["delay_min"] == 25
+    assert datetime.fromisoformat(told["eta"]) - datetime.fromisoformat(before["eta"]) == timedelta(minutes=25)
 
 
 def test_a_release_during_a_takeover_does_not_take_the_driver_away_again(

@@ -117,7 +117,10 @@ async def _on_clock(message: dict[str, Any], conn: asyncpg.Connection, state: St
 
 
 async def _on_gps_batch(message: dict[str, Any], conn: asyncpg.Connection, state: State, run_id: UUID) -> None:
-    result = await save_batch(conn, GpsBatch.model_validate(message), run_id)
+    batch = GpsBatch.model_validate(message)
+    with state.load.time_write():
+        result = await save_batch(conn, batch, run_id)
+    state.load.count(len(batch.points), len(result.moved), len(result.refused))
     state.hub.driver_moved(result.moved)
     if result.refused:
         shown = "; ".join(result.refused[:MAX_REASONS_SHOWN])

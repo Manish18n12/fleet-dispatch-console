@@ -1,12 +1,16 @@
 import { lazy, Suspense, useEffect, useMemo, useState, type ComponentProps } from "react";
-import type { LatLng, Order } from "../contract";
+import type { Incident, LatLng, Order } from "../contract";
 import Notice from "../Notice";
 import type { ConnectionStatus } from "./dispatchSocket";
 import CreateOrderPanel from "./CreateOrderPanel";
 import DriverPanel from "./DriverPanel";
+import "./ai.css";
+import CopilotPanel from "./CopilotPanel";
 import "./dispatcher.css";
 import type { FleetCounts } from "./fleet";
 import type { Pin } from "./fleetMap";
+import { IncidentDetail, IncidentList } from "./IncidentPanels";
+import { INCIDENT_WORDS } from "./incidentStore";
 import LatencyMeter from "./LatencyMeter";
 import OrderList from "./OrderList";
 import { groupOrders, headerSentence } from "./orderLists";
@@ -15,10 +19,11 @@ import OrderPanel from "./OrderPanel";
 import { parsePoint, type Draft } from "./orderForm";
 import { formatSimDate, formatSimTime } from "./simClock";
 import { clickAction, type Selection } from "./selection";
+import { useCopilot } from "./useCopilot";
 import { useCreateForm } from "./useCreateForm";
 import { useDispatchFeed, type FeedView } from "./useDispatchFeed";
 import { useDriverLines } from "./useDriverLines";
-import { useZones } from "./useZones";
+import { useZones, type ZonesState } from "./useZones";
 import type { FreeByZone } from "./zoneBoards";
 import { countByZone, type ZoneCounts } from "./zoneCounts";
 import ZonePanel from "./ZonePanel";
@@ -34,17 +39,19 @@ const CONNECTION_TEXT: Record<ConnectionStatus, string> = {
 };
 
 export default function DispatcherApp() {
-  const { fleet, view, addOrder } = useDispatchFeed();
+  const { fleet, view, addOrder, seeIncidents } = useDispatchFeed();
   const [selection, setSelection] = useState<Selection>(null);
   const [chosen, setChosen] = useState<string | null>(null);
   const form = useCreateForm();
+  const copilot = useCopilot();
+  /** The suggested driver under the pointer or focus. */
+  const [pointed, setPointed] = useState<string | null>(null);
   const simNow = view.clock?.simMs ?? null;
   const groups = groupOrders(view.orders, simNow);
   const selected = selection?.kind === "order" ? view.orders.find(({ id }) => id === selection.id) : undefined;
   const pins = usePins(selection, form.draft, selected);
   const { zones, retry } = useZones(view.status === "live");
   const zoneCounts = zones.state === "ready" ? countByZone(view.drivers, zones.zones) : null;
-  const notice = mapNotice(view);
   const open = useOpenDriver(selection, view);
 
   const show = (next: Selection) => {
@@ -54,13 +61,17 @@ export default function DispatcherApp() {
   };
   const openOrder = (id: string) => show({ kind: "order", id });
   const openDriver = (id: string) => show({ kind: "driver", id });
-  const onMapClick = (at: LatLng, driverId: string | null, zoneId: string | null) => {
+  const openIncident = (id: string) => show({ kind: "incident", id });
+  const showIncidents = () => show({ kind: "incidents" });
+  const notice = mapNotice(view, openIncident, showIncidents);
+  const onMapClick = (at: LatLng, driverId: string | null, zoneId: string | null, incidentId: string | null) => {
     const context = { picking: form.picking !== null, selection, orderStatus: selected?.status };
-    const action = clickAction(context, driverId, zoneId);
+    const action = clickAction(context, driverId, zoneId, incidentId);
     if (action?.type === "place") form.place(at);
     else if (action?.type === "choose") setChosen(action.driverId);
     else if (action?.type === "open") show(action.next);
   };
+  useSeenIncidents(selection, view.unseenIncidents, seeIncidents);
   useEscape(selection !== null, () => (form.picking ? form.setPicking(null) : show(null)));
 
   return (
@@ -80,6 +91,7 @@ export default function DispatcherApp() {
           unknown={!view.hasSnapshot}
           stale={view.status === "reconnecting"}
           selectedId={selected?.id ?? null}
+          delayedBy={view.delayedBy}
           onOpen={openOrder}
           onCreate={() => show({ kind: "create" })}
         />
@@ -96,13 +108,32 @@ export default function DispatcherApp() {
         <OnlineDrivers counts={view.counts} unknown={!view.hasSnapshot} />
       </aside>
       <main className={mainClass(selection !== null, form.picking !== null)}>
+        <nav className="map-tools" aria-label="Copilot and incidents">
+          <button
+            type="button"
+            className="btn btn-outlined"
+            aria-pressed={selection?.kind === "copilot"}
+            onClick={() => show({ kind: "copilot" })}
+          >
+            Copilot
+          </button>
+          <button
+            type="button"
+            className="btn btn-outlined"
+            aria-pressed={selection?.kind === "incidents" || selection?.kind === "incident"}
+            onClick={showIncidents}
+          >
+            Incidents{view.hasSnapshot && ` ${view.incidents.length}`}
+          </button>
+        </nav>
         <Suspense fallback={<p className="map-message">Loading the map…</p>}>
           <MapCanvas
             fleet={fleet}
             zones={zones.state === "ready" ? zones.zones : null}
             freeByZone={view.hasSnapshot ? freeByZone(zoneCounts) : null}
             pins={pins}
-            selectedDriverId={open.id ?? selected?.driver_id ?? (selected ? chosen : null)}
+            incidents={view.incidents}
+            selectedDriverId={open.id ?? selected?.driver_id ?? (selected ? (pointed ?? chosen) : null)}
             lines={open.lines}
             onClick={onMapClick}
           />
@@ -132,7 +163,10 @@ export default function DispatcherApp() {
             nowMs={view.nowMs}
             chosen={chosen}
             onChoose={setChosen}
+            incidentId={view.delayedBy.get(selection.id)}
+            onPoint={setPointed}
             onOpenDriver={openDriver}
+            onOpenIncident={openIncident}
             onClose={() => show(null)}
           />
         )}
@@ -159,14 +193,60 @@ export default function DispatcherApp() {
             orders={view.orders}
             simNow={simNow}
             unknown={!view.hasSnapshot}
+            delayedBy={view.delayedBy}
             onOpenOrder={openOrder}
             onOpenDriver={openDriver}
+            onClose={() => show(null)}
+          />
+        )}
+        {selection?.kind === "copilot" && (
+          <CopilotPanel
+            copilot={copilot}
+            drivers={view.drivers}
+            orders={view.orders}
+            zoneNames={zoneNames(zones)}
+            onOpenDriver={openDriver}
+            onOpenOrder={openOrder}
+            onClose={() => show(null)}
+          />
+        )}
+        {selection?.kind === "incidents" && (
+          <IncidentList
+            incidents={view.incidents}
+            unknown={!view.hasSnapshot}
+            onOpen={openIncident}
+            onClose={() => show(null)}
+          />
+        )}
+        {selection?.kind === "incident" && (
+          <IncidentDetail
+            key={selection.id}
+            incidentId={selection.id}
+            incident={view.incidents.find(({ id }) => id === selection.id)}
+            orders={view.orders}
+            drivers={view.drivers}
+            onOpenOrder={openOrder}
+            onOpenDriver={openDriver}
+            onBack={showIncidents}
             onClose={() => show(null)}
           />
         )}
       </main>
     </div>
   );
+}
+
+/** An open list or incident has been looked at, also when it arrives while open. */
+function useSeenIncidents(selection: Selection, unseen: Incident[], see: (id?: string) => void): void {
+  useEffect(() => {
+    if (selection?.kind === "incidents" && unseen.length > 0) see();
+    if (selection?.kind === "incident") see(selection.id);
+  }, [selection, unseen, see]);
+}
+
+function zoneNames(zones: ZonesState): ReadonlyMap<string, string> {
+  const features = zones.state === "ready" ? zones.zones.features : [];
+  return new Map(features.map(({ properties }) => [properties.id, properties.name]));
 }
 
 function usePins(selection: Selection, draft: Draft, order: Order | undefined): Pin[] {
@@ -239,8 +319,28 @@ function freeByZone(zoneCounts: ZoneCounts | null): FreeByZone {
   return zoneCounts && new Map(zoneCounts.zones.map(({ id, counts }) => [id, counts.free]));
 }
 
+function incidentNotice(
+  unseen: Incident[],
+  open: (id: string) => void,
+  list: () => void,
+): ComponentProps<typeof Notice> | null {
+  const [newest] = unseen;
+  if (!newest) return null;
+  const words = `New incident: ${INCIDENT_WORDS[newest.type] ?? newest.type}, reported by ${newest.driver_id}.`;
+  return {
+    kind: "info",
+    role: "status",
+    children: unseen.length === 1 ? words : `${unseen.length} new incidents.`,
+    action: { label: "Show", onPress: () => (unseen.length === 1 ? open(newest.id) : list()) },
+  };
+}
+
 /** One message over the map at a time, the most important first. */
-function mapNotice({ status, hasSnapshot, counts, serverError }: FeedView): ComponentProps<typeof Notice> | null {
+function mapNotice(
+  { status, hasSnapshot, counts, serverError, unseenIncidents }: FeedView,
+  openIncident: (id: string) => void,
+  showIncidents: () => void,
+): ComponentProps<typeof Notice> | null {
   const error = (children: string) => ({ kind: "error", role: "status", children }) as const;
   const info = (children: string) => ({ kind: "info", role: "status", children }) as const;
   if (status === "reconnecting") {
@@ -250,6 +350,8 @@ function mapNotice({ status, hasSnapshot, counts, serverError }: FeedView): Comp
   }
   if (serverError) return error(`The server reported a problem: ${serverError}`);
   if (!hasSnapshot) return info("Waiting for driver positions…");
+  const incident = incidentNotice(unseenIncidents, openIncident, showIncidents);
+  if (incident) return incident;
   if (counts.total === 0) return info("No drivers yet. Start the simulator to add them.");
   if (counts.online === 0) return info("Every driver is offline. Check that the simulator is running.");
   return null;

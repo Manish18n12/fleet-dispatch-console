@@ -78,14 +78,14 @@ Key technical choices, what else we considered, and what we gave up. Newest at t
 | `web/src/contract.ts` | One set of TypeScript types for both pages, so they can't drift apart. | each page writing its own types |
 | Backend DB tests create a throwaway database | Tests never touch the live demo data and can run while the simulator runs. | testing on the live database |
 
-## AI services (23 Dec; tested with fake replies only, not wired to the API yet)
+## AI services (23 Dec)
 
 | Choice | Why | Considered instead |
 |---|---|---|
 | Groq `openai/gpt-oss-120b`, then Gemini `gemini-3.5-flash-lite` (names checked in both vendors' docs, 23 Dec) | Both free and both accept the same OpenAI-style JSON, so one small client covers them. Names can be changed in `.env`. | Groq's Llama models (shut down in August 2026 according to Groq) |
 | Replies cached as small files when `LLM_CACHE_DIR` is set | A rerun gives the same answers and costs no quota, also after a restart. | a Redis container; memory only |
 | The ID check rewrites loose forms ("driver 8" to `D0008`) and then checks them | Otherwise an invented driver could slip past a strict pattern. | checking only the exact pattern |
-| Every other number, time and name in an answer must also come from the tool results | "D0007 and 44 are free" got past an ID-only check (found in review). Some true answers are refused too: one retry, then rejected. **Not caught:** a true number on the wrong thing ("9 free" when 9 are busy), a wrong conclusion ("nobody is late"), lower-case invented names. | a longer list of ID patterns |
+| Every other number, time and name in an answer must also come from the tool results | "D0007 and 44 are free" got past an ID-only check (found in review). Some true answers are refused too: one retry, then rejected. **Not caught:** a true number on the wrong thing ("9 free" when 9 are busy), lower-case invented names. "Nobody will be late" and "D0007 is free" are compared with the tool results since decision 23. | a longer list of ID patterns |
 | Text written by people never goes to the copilot LLM | A voice note could contain instructions aimed at the model. | trusting the prompt to ignore them |
 
 ## Live map (23 Dec)
@@ -172,3 +172,31 @@ Key technical choices, what else we considered, and what we gave up. Newest at t
 - After a takeover in the middle of an order, `distance_m` counts only what the person drove, not what the simulator drove before.
 - If the laptop sleeps while the driver page is offline, taps made after waking can carry a time in the future, and the server refuses them.
 - For a taken-over driver, the road for the dispatcher's line is planned while the events lock is held (a few milliseconds).
+
+## AI on real data (23 Dec)
+
+### 22. A driver's note is saved first and read by the AI later
+- **Chosen:** the note is saved with its number, the driver page gets its answer at once, and a job makes the incident within about a second or as soon as the AI answers. The note keeps the place and the order the driver had.
+- **Considered:** asking the AI while the driver page waits. Its next GPS points would then wait too, up to 25 seconds.
+- **Trade-off:** for a moment the note exists without an incident. A server restart in that moment loses nothing: the job goes on with the saved notes.
+
+### 23. The words of the AI are compared with the numbers
+- The first real run (`openai/gpt-oss-20b`) wrote "Shortest distance" about the driver who was farthest away. A review found that "Nobody will be late" passed the copilot check although the tool had returned late orders.
+- **Chosen:** a reason that does not fit the numbers is replaced by plain facts, and the AI's ranking stays. In the copilot, "nobody is late" and "D0007 is free" must agree with the tool results.
+- **Considered:** showing no reasons at all, or asking a second model to check the first (costs quota and can be wrong too).
+- **Trade-off:** the check knows a list of words. An unusual sentence can still be wrong, so the page always shows the real minutes and kilometres beside it.
+
+### 24. One road search for ten drivers
+- **Chosen:** one search backwards from the pickup, in a thread. Ten drivers took at most 97 ms, and the live feed waited at most 42 ms.
+- **Considered:** one search per driver, or straight-line distance (wrong at rivers and one-way roads).
+
+### 25. How the AI and the rule are compared
+- **Chosen:** 40 orders, 10 drivers, the clock stops while the backend thinks, one model only, and the run waits for free quota instead of using the rule. The scenario was fixed before any result was seen.
+- An offer lives 30 real seconds even when the clock stands still. The first version could lose offers only in the AI run, so drivers now accept at once in both runs. We changed this before a single comparison had finished.
+- `compare.json` lists everything that would make a run unfair in `problems`.
+
+### 26. Known limits of the AI part
+- Two drivers who report the same jam delay the orders there twice.
+- Another provider or a cached reply can answer, so the page says "AI", not which model. The API says which one.
+- Opening an order that needs a driver uses one call of the free quota. The same situation again comes from the cache.
+- A true copilot answer is sometimes refused. We prefer that to an invented one.

@@ -8,7 +8,7 @@ from app.schemas import ResetRequest
 
 # drivers comes first because every other transaction also locks drivers first, so we can't deadlock.
 # zones stay: they are the city, not part of a run.
-CLEAR_TABLES = "TRUNCATE drivers, orders, assignments, incidents, events, location_history"
+CLEAR_TABLES = "TRUNCATE drivers, orders, assignments, incidents, voice_notes, events, location_history"
 
 
 async def reset_run(conn: asyncpg.Connection, request: ResetRequest) -> UUID:

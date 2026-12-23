@@ -25,6 +25,10 @@ class Facts:
     counts: set[float] = field(default_factory=set)
     minutes: set[float] = field(default_factory=set)
     times: set[str] = field(default_factory=set)
+    places: set[str] = field(default_factory=set)  # road names of pickups and drop-offs
+    states: dict[str, str] = field(default_factory=dict)  # driver ID to free, offered, busy or offline
+    late_zones: set[str] = field(default_factory=set)  # zones with an order that will be late
+    late_checked: set[str] = field(default_factory=set)  # zones whose late orders were read
 
     def __post_init__(self) -> None:
         self._add_time(self.sim_now)
@@ -43,6 +47,7 @@ class Facts:
         if "name" in data and "id" in data:
             self.names[data["id"]] = data["name"]
         self._add_values(data)
+        self._add_statements(data)
         for value in data.values():
             self.add(value)
 
@@ -61,6 +66,23 @@ class Facts:
         for first in moments:  # "arrives in 20 min", "8 min of slack"
             for second in moments:
                 self._add_minutes((second - first).total_seconds() / 60)
+
+    def _add_statements(self, data: dict[str, Any]) -> None:
+        """What a sentence without any ID or number can still get wrong: who is free, and that nobody is late."""
+        self.places |= {data[key] for key in ("pickup_label", "dropoff_label") if data.get(key)}
+        if "online" in data and "id" in data:
+            self.states[data["id"]] = data["status"] if data["online"] else "offline"
+        if "orders" in data and "total" in data:  # orders_at_risk; without a zone it covers all of them
+            asked = data.get("zone_id")
+            self.late_checked |= {asked} if asked else set(self.zones)
+            if data["total"]:
+                self.late_zones |= {asked} if asked else set()
+                for row in data["orders"]:
+                    self.late_zones |= {row.get("zone_id"), row.get("driver_zone_id")} - {None}
+        if isinstance(data.get("orders"), dict):  # a zone summary
+            self.late_checked.add(data["zone_id"])
+            if data["orders"]["at_risk"]:
+                self.late_zones.add(data["zone_id"])
 
     def _count_rows(self, rows: list[dict[str, Any]]) -> None:
         """Counts an honest answer can make itself: rows per status, per zone, with or without a driver."""

@@ -15,11 +15,13 @@ interface Props {
   /** The connection is down, so the list may be old. */
   stale: boolean;
   selectedId: string | null;
+  /** Order ID to the incident that delayed it. */
+  delayedBy: ReadonlyMap<string, string>;
   onOpen: (orderId: string) => void;
   onCreate: () => void;
 }
 
-export default function OrderList({ groups, unknown, stale, selectedId, onOpen, onCreate }: Props) {
+export default function OrderList({ groups, unknown, stale, selectedId, delayedBy, onOpen, onCreate }: Props) {
   const empty = GROUPS.every(({ name }) => groups[name].length === 0);
   return (
     <section className="orders" aria-labelledby="orders-title">
@@ -43,7 +45,13 @@ export default function OrderList({ groups, unknown, stale, selectedId, onOpen, 
               <ul aria-label={title}>
                 {groups[name].map((row) => (
                   <li key={row.order.id}>
-                    <OrderRow row={row} group={name} selected={row.order.id === selectedId} onOpen={onOpen} />
+                    <OrderRow
+                      row={row}
+                      group={name}
+                      selected={row.order.id === selectedId}
+                      incidentId={delayedBy.get(row.order.id)}
+                      onOpen={onOpen}
+                    />
                   </li>
                 ))}
               </ul>
@@ -58,10 +66,11 @@ interface RowProps {
   row: Row;
   group: GroupName;
   selected: boolean;
+  incidentId?: string;
   onOpen: (orderId: string) => void;
 }
 
-export function OrderRow({ row: { order, fact }, group, selected, onOpen }: RowProps) {
+export function OrderRow({ row: { order, fact }, group, selected, incidentId, onOpen }: RowProps) {
   return (
     <button type="button" className="order-row" aria-current={selected || undefined} onClick={() => onOpen(order.id)}>
       <span className="order-stone">
@@ -70,7 +79,10 @@ export function OrderRow({ row: { order, fact }, group, selected, onOpen }: RowP
       <span className="order-id">{order.id}</span>
       <span>{order.driver_id}</span>
       <span className="order-fact">{fact}</span>
-      <span className="order-place">{order.dropoff_label}</span>
+      <span className="order-place">
+        {incidentId && order.delay_min > 0 && `Delayed by ${incidentId} · `}
+        {order.dropoff_label}
+      </span>
     </button>
   );
 }

@@ -1,5 +1,6 @@
 """Order flow, distance_m, lockstep and pausing, all against the dry-run stand-in backend."""
 import asyncio
+import dataclasses
 import io
 
 import pytest
@@ -181,3 +182,29 @@ def test_an_arrival_the_backend_did_not_hear_is_reported_again(net, action, prob
     sim.backend.order_action = lose_the_first_two
     summary = asyncio.run(sim.run())
     assert len(failures) == 2 and summary["orders_delivered"] == 1
+
+
+def test_the_summary_says_who_ranked_the_driver_of_every_order(net):
+    scenario, _ = two_node_scenario(net)
+    sim = Simulation(scenario, net, DryRunBackend(net, io.StringIO()), pace=False)
+    summary = asyncio.run(sim.run())
+    done = summary["delivered"][0]
+    assert summary["decisions"] == [
+        {"ref": "t-01", "order_id": done["order_id"], "driver_id": done["driver_id"], "source": "rule", "model": None}]
+
+
+def test_the_summary_counts_the_points_that_were_sent(net):
+    scenario = make_scenario(duration_min=5, noise={"drop_rate": 0.2, "bad_reading_rate": 0, "bad_reading_m": [20, 80]})
+    sim, out = new_sim(net, scenario)
+    summary = asyncio.run(sim.run())
+    assert summary["points_sent"] == sum(len(batch["points"]) for batch in gps_batches(lines(out))) > 0
+
+
+def test_in_lockstep_an_offer_is_accepted_before_the_next_order_is_ranked(net):
+    """Ranking can take minutes when the AI quota is used up, and an offer lives only 30 real seconds."""
+    scenario, _ = two_node_scenario(net)
+    first = scenario.orders[0]
+    scenario = dataclasses.replace(scenario, orders=[first, dataclasses.replace(first, ref="t-02")])
+    steps = [m["path"].rsplit("/", 1)[1] for m in run_dry(net, scenario) if m["channel"] == "rest"]
+    steps = [step for step in steps if step in ("suggestions", "assign", "accept")]
+    assert steps == ["suggestions", "assign", "accept"] * 2

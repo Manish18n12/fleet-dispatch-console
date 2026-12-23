@@ -163,6 +163,7 @@ def test_a_number_that_is_only_a_count_does_not_pass_as_a_driver(answer):
         ([SUMMARY], "North Zone: 24 drivers, 22 online. Orders: 3 waiting, 12 active."),
         ([SUMMARY], "Free drivers: 9. Busy drivers: 12."),
         ([ONE_DRIVER], "It is 14:00 and D0007 has no active order."),
+        ([DRIVERS], "D0007 is busy. He has order O00012."),  # the first real run was refused because of "He"
         ([ZONE_LIST], "There are two zones: North Zone (Z-NORTH) and OMR Zone (Z-OMR)."),
         ([NOT_FOUND], "That driver was not found."),
         ([NOT_FOUND], "Sorry, I couldn't find that order."),
@@ -205,3 +206,31 @@ def test_ids_in_free_text_do_not_become_facts():
 def test_ids_are_listed_with_zones_by_id_or_name():
     checked = check_answer("North Zone: D0009 and D0007 (O00012).", new_facts(DRIVERS))
     assert checked.ids == {"drivers": ["D0007", "D0009"], "orders": ["O00012"], "zones": ["Z-NORTH"]}
+
+
+NONE_LATE_NORTH = {"zone_id": "Z-NORTH", "total": 0, "shown": 0, "orders": []}
+ONLY_OMR_LATE = {"zone_id": None, "total": 1, "shown": 1, "orders": [AT_RISK["orders"][0] | {"zone_id": "Z-OMR"}]}
+ORDER = {"id": "O00012", "driver_id": "D0007", "status": "assigned", "deadline": "2026-12-23T14:30:00+05:30",
+         "pickup_label": "100 Feet Road", "dropoff_label": "Velachery Main Road"}
+
+
+@pytest.mark.parametrize(
+    ("results", "answer", "is_true"),
+    [
+        ([AT_RISK], "No drivers in North Zone will miss their deadline.", False),
+        ([AT_RISK], "Nobody will be late.", False),
+        ([AT_RISK], "Zero orders will be late.", False),
+        ([AT_RISK], "All orders are on time.", False),
+        ([SUMMARY], "No orders in North Zone are at risk.", False),
+        ([SUMMARY], "No orders in OMR Zone are at risk.", True),
+        ([NONE_LATE_NORTH], "No drivers in North Zone will miss their deadline.", True),
+        ([NONE_LATE_NORTH], "No drivers in OMR Zone will miss their deadline.", False),  # another zone was asked
+        ([ONLY_OMR_LATE], "No drivers in North Zone will miss their deadline.", True),
+        ([DRIVERS], "D0007 is free.", False),
+        ([DRIVERS], "D0007 (Arun K) is currently busy.", True),
+        ([ORDER], "O00012 goes from 100 Feet Road to Velachery Main Road.", True),
+        ([ORDER], "O00012 goes to Anna Nagar Main Road.", False),
+    ],
+)
+def test_a_sentence_must_say_what_the_tools_said(results, answer, is_true):
+    assert (check_answer(answer, new_facts(*results)).problems == []) is is_true

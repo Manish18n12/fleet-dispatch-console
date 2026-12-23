@@ -4,10 +4,12 @@ interface Props {
   title: string;
   onClose: () => void;
   children: ReactNode;
+  /** Stays under the scrolling body. */
+  footer?: ReactNode;
 }
 
 /** The right panel. Focus moves into it, and goes back to where it came from when it closes. */
-export default function Panel({ title, onClose, children }: Props) {
+export default function Panel({ title, onClose, children, footer }: Props) {
   const titleId = useId();
   const heading = useRef<HTMLHeadingElement>(null);
 
@@ -31,6 +33,7 @@ export default function Panel({ title, onClose, children }: Props) {
         </button>
       </div>
       <div className="panel-body">{children}</div>
+      {footer && <div className="panel-foot">{footer}</div>}
     </section>
   );
 }
