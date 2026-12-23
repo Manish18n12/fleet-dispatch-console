@@ -208,3 +208,12 @@ async def test_with_only_groq_allowed_gemini_never_answers(fake):
     with pytest.raises(LLMUnavailable):
         await fake.client(KEYS | {"LLM_PROVIDERS": "groq"}).complete([{"role": "user", "content": "hi"}])
     assert fake.hosts() == ["groq"]
+
+
+@pytest.mark.asyncio
+async def test_the_wait_that_gemini_writes_into_its_message_is_used(fake, reply_with):
+    message = "You exceeded your current quota.\nPlease retry in 52.19626422s."
+    fake.script(httpx.Response(429, json=[{"error": {"message": message}}]), reply_with["text"]("hi"))
+    env = {"GEMINI_API_KEY": "k", "LLM_MAX_WAIT_S": "90", "LLM_TOTAL_TIMEOUT_S": "190"}
+    assert (await fake.client(env).complete(ASK)).text == "hi"
+    assert fake.sleeps == [52.19626422]

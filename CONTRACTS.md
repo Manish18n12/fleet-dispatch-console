@@ -578,13 +578,13 @@ Both runs use exactly the same rules; only `dispatch` differs:
   (suggestions, assign, accept, pickup, deliver), then `paused: false` and the next tick.
   So a slow LLM never costs simulated time. Each tick also waits until `/health` shows its `sim_now`: the socket is read
   in order, so then the GPS of the last tick is saved too. With `--fast` the next tick follows at once.
-- If the AI does not answer, the simulator asks again (3 times in all) before it takes the rule's driver.
+- If the AI does not answer, the simulator asks again (6 times in all) before it takes the rule's driver.
 - In the AI run the simulator also asks for the rule's suggestion at the same moment, only to write down who was nearest.
 - `total_km` = sum of the **road-route lengths** of every leg driven (to pickup, then to dropoff),
   from the road graph, not from noisy GPS. The same number is sent as `distance_m` on deliver.
 
-- The AI run uses one model only (`LLM_PROVIDERS=groq`) and waits for the free quota instead of giving up
-  (`LLM_MAX_WAIT_S`, `LLM_TOTAL_TIMEOUT_S`), so Gemini or the rule does not quietly answer for it.
+- An AI run uses one model only (`LLM_PROVIDERS=groq` or `gemini`; the script's `--runs`) and waits for the free quota instead of giving up
+  (`LLM_MAX_WAIT_S`, `LLM_TOTAL_TIMEOUT_S`), so another model or the rule does not quietly answer for it. If one did, `problems` says so and the run does not count.
 - A driver accepts in the same moment the order is assigned, in both runs. An offer lives 30 **real** seconds, so it could
   run out while the paused simulator waits for the AI to rank the next order. `offers_expired` must be 0.
 - On time: `delivered_sim <= deadline`. `avg_late_min`: mean of (delivered - deadline) over the **late** orders only;
@@ -625,16 +625,15 @@ so an ETA matches when the simulated driver really arrives. Nobody hard-codes sp
 
 // compare.json
 { "run_at": "…", "scenario": "compare_40_orders", "seed": 42, "drivers": 10, "orders": 40,
-  "model": "openai/gpt-oss-120b",
-  "runs": {
-    "rule": { "on_time": 31, "late": 9, "on_time_pct": 77.5, "total_km": 182.4, "avg_late_min": 6.1,
+  "runs": {              // "rule", "groq", "gemini": who chose. Every run has its own model and time
+    "rule": { "model": null, "on_time": 31, "late": 9, "on_time_pct": 77.5, "total_km": 182.4, "avg_late_min": 6.1,
               "run_at": "…", "problems": [],        // anything here means: not a fair run
               "total_late_min": 54.9, "offers_expired": 0, "not_delivered": 0, "with_a_choice": 11,   // decisions with 2 or more free drivers
               "not_nearest": 0, "ai_warnings": [],  // from the server log, only what the AI services say
               "decisions": [ {"ref", "order_id", "driver_id", "source", "model", "free_drivers", "not_nearest",
                               "chosen", "nearest"} ],   // both: driver_id, eta_to_pickup_min, distance_to_pickup_m, deadline_slack_min, reason
               "orders": [ {"ref", "order_id", "driver_id", "late_min", "km", "delivered"} ] },
-    "ai":   { "on_time": …,  "late": …, "on_time_pct": …,    "total_km": …,     "avg_late_min": …, "fallback_decisions": 0 } },   // rank-1 choices of the ai run that the rule made, because the AI failed
+    "groq": { "model": "openai/gpt-oss-120b", "on_time": …,  "late": …, "on_time_pct": …,    "total_km": …,     "avg_late_min": …, "fallback_decisions": 0 } },   // rank-1 choices of the ai run that the rule made, because the AI failed
   "why": "…" }
 
 // compare_<N>_drivers.json: the same, with N drivers. choose_drivers.json: how N was found, with the rule only

@@ -4,7 +4,7 @@
 **Open pull requests, to merge in this order (nothing is merged by the AI tool):** `phase-1/orders`, `phase-1/driver-live`, then `phase-2/ai`, `phase-3/polish`, `phase-3/resilience`.
 **Next:** offline test, scale test, final README, review against the brief, demo video.
 
-**Blocked by:** the AI run with 11 drivers. Groq's free plan allows 100 requests a day for `openai/gpt-oss-120b` and all are used (read from its own error message at 13:46). The AI chose the first 27 drivers, then the rule had to choose 13, so `compare_11_drivers.json` is marked as **not fair** and is not a result yet. One request comes free about every 14 minutes, so it can be finished after about 17:00: `python scripts/compare_ai_vs_rule.py --drivers 11 --only ai`. The first 27 answers come from the cache.
+**Blocked by:** nothing. The Groq run with 11 drivers ended without quota and is marked as not valid; Gemini runs both comparisons instead (decision 28).
 
 | When | What works now | Proof (command or file) |
 |---|---|---|
@@ -47,6 +47,8 @@
 - `test_skeleton.py` checks the seed data in the test database now, because live drivers drive outside the zones. The checks are the same.
 | Wed 23 Dec 14:01 | Offline, on the real stack: driver offline (GPS, picked up, delivered and a note wait on the device) and dispatcher offline; signal lost again in the middle of the queue and the page reloaded; nothing lost, nothing twice, right order | `npm run check:offline`: 14 of 14 checks, `docs/results/offline.json`, `docs/screenshots/offline/` |
 | Wed 23 Dec 14:01 | Found by that test and fixed: when the network dropped just after opening, the street map stayed empty without a message. Now the page says so and loads it again by itself | `tileRetry.test.ts`, `fleetMap.test.ts`, seen in Chrome; web 251 tests |
+| Wed 23 Dec 16:09 | Offline check again, with Gemini reading the driver's note | `npm run check:offline`: 14 of 14 |
+| Wed 23 Dec 16:15 | AI with Gemini only: copilot and notes worked at once. Suggestions were refused nearly always, because Gemini ranks every driver and not 3: fixed. Its waiting time for the limit of 15 requests a minute is now read too | backend 274 AI tests, simulator 68 |
 
 ## Choices made without asking (Wed afternoon)
 - Phase 3 is one stack of branches: polish on top of `phase-2/ai`, resilience on top of polish.

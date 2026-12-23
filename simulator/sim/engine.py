@@ -19,7 +19,7 @@ from sim.roadgraph import RoadNetwork
 from sim.scenario import ZONES, OrderSpec, Scenario
 
 ZONE_ORDER = tuple(ZONES)
-AI_TRIES = 3  # in lockstep, before the rule may choose instead of an AI that did not answer
+AI_TRIES = 6  # in lockstep, before the rule may choose instead of an AI that did not answer
 AI_RETRY_S = 5.0
 
 

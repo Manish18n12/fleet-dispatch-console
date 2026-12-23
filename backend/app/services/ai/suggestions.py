@@ -7,7 +7,7 @@ from datetime import datetime
 from typing import Annotated, Any, Literal, Protocol
 
 import asyncpg
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, ValidationError
 
 from app.errors import Refused
 from app.services.ai.client import LLMClient, LLMUnavailable
@@ -123,7 +123,8 @@ class _RankedDriver(BaseModel):
 class _Ranking(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
 
-    ranking: list[_RankedDriver] = Field(min_length=1, max_length=TOP)
+    # Gemini ranks every candidate although it is asked for 3. The order is what counts; the first 3 are shown.
+    ranking: list[_RankedDriver] = Field(min_length=1, max_length=CANDIDATE_COUNT)
 
 
 async def suggest_drivers(
@@ -141,7 +142,7 @@ async def suggest_drivers(
     try:
         ranking, model = await _rank_with_llm(llm, order["zone_id"], candidates)
     except (LLMUnavailable, ValueError) as exc:
-        log.warning("Suggestions for %s use the rule fallback: %s", order_id, type(exc).__name__)
+        log.warning("Suggestions for %s use the rule fallback: %s", order_id, _problem(exc))
         return _by_rule(order_id, candidates, "rule_fallback")
     by_id = {c.driver_id: c for c in candidates}
     ranked = [(by_id[r.driver_id], _true_reason(by_id[r.driver_id], r.reason, candidates)) for r in ranking.ranking]
@@ -149,6 +150,11 @@ async def suggest_drivers(
     chosen = {r.driver_id for r in ranking.ranking}
     ranked += [(c, _rule_reason(c)) for c in candidates if c.driver_id not in chosen]
     return _suggestions(order_id, "llm", ranked[:TOP], model)
+
+
+def _problem(exc: Exception) -> str:
+    """For the log. Never the text the LLM wrote."""
+    return exc.errors()[0]["type"] if isinstance(exc, ValidationError) else type(exc).__name__
 
 
 async def _open_order(conn: asyncpg.Connection, order_id: str) -> asyncpg.Record:

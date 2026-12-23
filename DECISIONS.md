@@ -206,3 +206,10 @@ Key technical choices, what else we considered, and what we gave up. Newest at t
 - **How the number was chosen:** the smallest number of drivers where at least half of the decisions have a choice, found with the nearest-driver rule only: 10 drivers gave 14 of 40, 11 drivers gave 21 of 40 (`docs/results/choose_drivers.json`).
 - **What stays the same:** the 40 orders, the seed, the AI prompt and the rule. Only the number of drivers changes.
 - **Promise:** the AI had not been asked with 11 drivers when this was committed. The result is published whoever wins.
+
+### 28. A second AI model for the comparison: Gemini (written before its runs)
+- **Why:** Groq's free plan allows 100 requests a day for `openai/gpt-oss-120b`, and they were used up in the middle of the run with 11 drivers. The rule had to choose the last 13 drivers. That run stays in `compare_11_drivers.json` as `groq`, marked in `problems` as not valid.
+- **What we do:** Gemini (`gemini-3.5-flash-lite`) runs both comparisons from the start, 40 decisions each, as the only model. The runs stand next to the rule run and the finished Groq run with 10 drivers. Every run and every decision names its model.
+- **What we do not do:** finish the Groq run with Gemini. A mix of two models is a result for neither.
+- **What changed in the code first:** Gemini ranks all drivers although it is asked for 3, and our check refused a list longer than 3. In a test, 6 of 6 answered requests with 4 or more free drivers were refused. Now the first three of a valid list count. One unknown or repeated driver anywhere still refuses all of it. The prompt, the orders and the rule are the same.
+- **Promise:** the results are published whoever wins.

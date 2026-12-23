@@ -1,21 +1,21 @@
 {
-  "run_at": "2026-12-23T08:28:42.011Z",
+  "run_at": "2026-12-23T10:37:04.320Z",
   "driver": {
-    "offline_s": 75,
-    "items": 86,
-    "gps_points": 82,
-    "sent_again": 0,
+    "offline_s": 73,
+    "items": 84,
+    "gps_points": 80,
+    "sent_again": 1,
     "lost": 0
   },
   "dispatcher": {
-    "missed_events": 14,
-    "received_events": 14
+    "missed_events": 16,
+    "received_events": 16
   },
   "checks": [
     {
       "name": "offline: the page counts what is waiting",
       "passed": true,
-      "detail": "Offline. 78 updates waiting."
+      "detail": "Offline. 76 updates waiting."
     },
     {
       "name": "offline: nothing reached the server",
@@ -25,7 +25,7 @@
     {
       "name": "every number the device gave out was sent",
       "passed": true,
-      "detail": "1 to 86"
+      "detail": "1 to 84"
     },
     {
       "name": "the server handled every number",
@@ -35,12 +35,12 @@
     {
       "name": "GPS: nothing lost",
       "passed": true,
-      "detail": "82 on the device, 82 in the database"
+      "detail": "80 on the device, 80 in the database"
     },
     {
       "name": "GPS: nothing twice",
       "passed": true,
-      "detail": "0 items were sent again"
+      "detail": "1 items were sent again"
     },
     {
       "name": "GPS: saved in the order it was driven",
@@ -55,7 +55,7 @@
     {
       "name": "the order was delivered when the button was pressed, not when the signal came back",
       "passed": true,
-      "detail": "2026-12-23T09:14:05.510000+05:30"
+      "detail": "2026-12-23T09:17:05.490000+05:30"
     },
     {
       "name": "the problem note became exactly one incident",
@@ -70,17 +70,17 @@
     {
       "name": "the page asked for what came after its last event",
       "passed": true,
-      "detail": "event 2523"
+      "detail": "event 2610"
     },
     {
       "name": "every missed event arrived once and in order",
       "passed": true,
-      "detail": "14 in the database, 14 on the page"
+      "detail": "16 in the database, 16 on the page"
     },
     {
       "name": "the missed orders are on the screen",
       "passed": true,
-      "detail": "Order 8, Order 9, Order 10, Order 11, Order 12"
+      "detail": "Order 13, Order 14, Order 15, Order 16, Order 17"
     }
   ]
 }

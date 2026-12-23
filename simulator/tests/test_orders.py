@@ -8,7 +8,7 @@ from conftest import gps_batches, lines, make_scenario, new_sim, run_dry
 
 from sim.backend import BackendError, BackendUnavailable
 from sim.dryrun import DryRunBackend
-from sim.engine import Simulation
+from sim.engine import AI_TRIES, Simulation
 
 
 def two_node_scenario(net, **overrides):
@@ -242,5 +242,5 @@ def test_a_decision_says_how_many_drivers_were_free_and_who_was_nearest(net, mon
 
 
 def test_the_ai_is_asked_again_before_the_rule_may_choose(net, monkeypatch):
-    assert _ai_decision(net, 2, monkeypatch)["source"] == "llm"
-    assert _ai_decision(net, 3, monkeypatch)["source"] == "rule_fallback"
+    assert _ai_decision(net, AI_TRIES - 1, monkeypatch)["source"] == "llm"
+    assert _ai_decision(net, AI_TRIES, monkeypatch)["source"] == "rule_fallback"

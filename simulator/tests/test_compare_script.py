@@ -3,7 +3,7 @@ import sys
 from pathlib import Path
 
 sys.path.append(str(Path(__file__).resolve().parents[2] / "scripts"))
-from compare_ai_vs_rule import MODEL, find_problems, score  # noqa: E402
+from compare_ai_vs_rule import MODELS, find_problems, run_env, score  # noqa: E402
 
 
 def order(number, delivered, deadline="2026-12-23T10:00:00+05:30"):
@@ -36,7 +36,12 @@ def test_a_run_is_only_fair_when_the_right_one_chose_every_driver():
         return {"orders": [{}], "not_delivered": 0, "offers_expired": 0, "decisions": [{"source": source, "model": model}], **extra}
 
     one = {"orders_total": 1}
-    assert find_problems("rule", run("rule", None), one) == find_problems("ai", run("llm", MODEL), one) == []
-    for bad in (run("rule_fallback", None), run("llm", "gemini"), run("llm", MODEL, offers_expired=1), run("llm", MODEL, not_delivered=1)):
-        assert len(find_problems("ai", bad, one)) == 1
-    assert find_problems("ai", run("llm", MODEL), {"orders_total": 2}) == ["1 of 2 orders exist"]
+    assert find_problems("rule", run("rule", None), one) == find_problems("groq", run("llm", MODELS["groq"]), one) == []
+    for bad in (run("rule_fallback", None), run("llm", MODELS["gemini"]), run("llm", MODELS["groq"], offers_expired=1), run("llm", MODELS["groq"], not_delivered=1)):
+        assert len(find_problems("groq", bad, one)) == 1
+    assert find_problems("gemini", run("llm", MODELS["gemini"]), {"orders_total": 2}) == ["1 of 2 orders exist"]
+
+
+def test_the_backend_may_use_only_the_model_of_the_run():
+    env = run_env("gemini")
+    assert (env["LLM_PROVIDERS"], env["GEMINI_MODEL"]) == ("gemini", MODELS["gemini"]) and "GROQ_MODEL" not in env

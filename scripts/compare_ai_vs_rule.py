@@ -1,8 +1,8 @@
-"""Run the same 40 orders twice, first with the nearest-driver rule, then with the AI (CONTRACTS.md section 6.2).
+"""Run the same 40 orders with the nearest-driver rule and with one AI model (CONTRACTS.md section 6.2).
 
-    python scripts/compare_ai_vs_rule.py                 both runs, a few minutes each
+    python scripts/compare_ai_vs_rule.py                 the rule and Groq, a few minutes each
     python scripts/compare_ai_vs_rule.py --drivers 20    the same orders with more drivers, in its own file
-    python scripts/compare_ai_vs_rule.py --only rule     one run; the other one in the file is kept
+    python scripts/compare_ai_vs_rule.py --runs gemini   one run; the others in the file are kept
     python scripts/compare_ai_vs_rule.py --find-drivers  rule only: how many drivers give the AI a choice?
     python scripts/compare_ai_vs_rule.py --why "..."     only write the explanation into the file
 
@@ -21,11 +21,10 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 RESULTS = ROOT / "docs" / "results"
 SCENARIO = "compare_40_orders"
-MODEL = "openai/gpt-oss-120b"
+MODELS = {"rule": None, "groq": "openai/gpt-oss-120b", "gemini": "gemini-3.5-flash-lite"}
 BACKEND_URL = "http://localhost:8000"
-# One model, and it waits for the small free quota: a run answered by the rule would not be an AI run.
-AI_RUN_ENV = {"GROQ_MODEL": MODEL, "LLM_PROVIDERS": "groq", "LLM_MAX_WAIT_S": "90",
-              "LLM_TIMEOUT_S": "60", "LLM_TOTAL_TIMEOUT_S": "190"}
+# It waits for the small free quota: a run answered by the rule would not be an AI run.
+PATIENT_ENV = {"LLM_MAX_WAIT_S": "90", "LLM_TIMEOUT_S": "60", "LLM_TOTAL_TIMEOUT_S": "190"}
 DEFAULT_DRIVERS = 10
 MOST_DRIVERS = 60
 CHOICE_KEYS = ("with_a_choice", "on_time", "late", "total_km", "avg_late_min", "problems")
@@ -33,7 +32,7 @@ CHOICE_KEYS = ("with_a_choice", "on_time", "late", "total_km", "avg_late_min", "
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--only", choices=("rule", "ai"))
+    parser.add_argument("--runs", nargs="+", choices=tuple(MODELS), default=["rule", "groq"], help="who chooses the drivers")
     parser.add_argument("--why", help="write this explanation into the result file and stop")
     parser.add_argument("--drivers", type=int, default=DEFAULT_DRIVERS)
     parser.add_argument("--find-drivers", action="store_true", help="run the rule with more and more drivers")
@@ -45,13 +44,12 @@ def main() -> int:
         save(file, {**read_result(file), "why": args.why})
         return 0
 
-    result = read_result(file) if args.only else {}  # numbers of different runs must not stand side by side unnoticed
-    modes = [args.only] if args.only else ["rule", "ai"]
-    compose(["up", "-d", "--wait", "backend"], AI_RUN_ENV)
+    result = {} if "rule" in args.runs else read_result(file)  # a new rule run starts a new comparison
     try:
-        for mode in modes:
-            if mode == "ai" and not groq_key_is_set():
-                print("GROQ_API_KEY is empty, so the AI run is skipped.", file=sys.stderr)
+        for mode in args.runs:
+            compose(["up", "-d", "--wait", "backend"], run_env(mode))
+            if mode != "rule" and not key_is_set(mode):
+                print(f"{mode.upper()}_API_KEY is empty, so this AI run is skipped.", file=sys.stderr)
                 continue
             result = with_run(result, mode, args.drivers, run_scenario(mode, args.drivers))
             save(file, result)
@@ -60,7 +58,7 @@ def main() -> int:
         compose(["restart", "simulator"], {})  # back to the normal shift
     print_table(result)
     problems = [f"{mode}: {p}" for mode, run in result.get("runs", {}).items() for p in run["problems"]]
-    problems += [f"{mode}: no run" for mode in modes if mode not in result.get("runs", {})]
+    problems += [f"{mode}: no run" for mode in args.runs if mode not in result.get("runs", {})]
     for problem in problems:
         print(f"NOT A FAIR COMPARISON: {problem}", file=sys.stderr)
     return 1 if problems else 0
@@ -96,36 +94,43 @@ def compose(arguments: list[str], extra_env: dict[str, str], capture: bool = Fal
     return done.stdout or ""
 
 
-def groq_key_is_set() -> bool:
+def run_env(mode: str) -> dict[str, str]:
+    """One model and no other: the backend may not switch to the next one."""
+    if mode == "rule":
+        return PATIENT_ENV
+    return {**PATIENT_ENV, "LLM_PROVIDERS": mode, f"{mode.upper()}_MODEL": MODELS[mode]}
+
+
+def key_is_set(provider: str) -> bool:
     """Asks only whether the backend has a key; the key itself never leaves the container."""
-    code = "import os; print(bool(os.environ.get('GROQ_API_KEY', '').strip()))"
-    return compose(["exec", "-T", "backend", "python", "-c", code], AI_RUN_ENV, capture=True).strip() == "True"
+    code = f"import os; print(bool(os.environ.get('{provider.upper()}_API_KEY', '').strip()))"
+    return compose(["exec", "-T", "backend", "python", "-c", code], run_env(provider), capture=True).strip() == "True"
 
 
 def run_scenario(mode: str, drivers: int) -> dict:
-    print(f"Running {SCENARIO} with {drivers} drivers and dispatch {mode} ...", file=sys.stderr)
+    print(f"Running {SCENARIO} with {drivers} drivers. Who chooses: {MODELS[mode] or mode} ...", file=sys.stderr)
     started = now()
     output = compose(
         ["run", "--rm", "-T", "--no-deps", "simulator", f"--scenario=scenarios/{SCENARIO}.json",
-         f"--dispatch={mode}", f"--drivers={drivers}", "--fast", "--backend=http://backend:8000", "--summary-file=/dev/stdout"],
-        AI_RUN_ENV, capture=True,
+         f"--dispatch={'rule' if mode == 'rule' else 'ai'}", f"--drivers={drivers}", "--fast", "--backend=http://backend:8000", "--summary-file=/dev/stdout"],
+        run_env(mode), capture=True,
     )
     summary = json.loads(output)
     with urllib.request.urlopen(f"{BACKEND_URL}/api/orders", timeout=30) as response:
         orders = json.load(response)
     run = score(summary, orders)
-    return {"run_at": now(), "problems": find_problems(mode, run, summary), "ai_warnings": ai_warnings(started), **run}
+    return {"model": MODELS[mode], "run_at": now(), "problems": find_problems(mode, run, summary), "ai_warnings": ai_warnings(mode, started), **run}
 
 
-def ai_warnings(since: str) -> list[str]:
+def ai_warnings(mode: str, since: str) -> list[str]:
     """Why the AI failed, kept with the result: the server's log is deleted with its container."""
-    log = compose(["logs", "--no-log-prefix", "--since", since, "backend"], AI_RUN_ENV, capture=True)
+    log = compose(["logs", "--no-log-prefix", "--since", since, "backend"], run_env(mode), capture=True)
     return [line for line in log.splitlines() if "WARNING app.services.ai" in line and "AI reason for" not in line]
 
 
 def find_problems(mode: str, run: dict, summary: dict) -> list[str]:
     """What would make this run unfair. An empty list means the numbers can be used."""
-    wanted = {"rule": ("rule", None), "ai": ("llm", MODEL)}[mode]
+    wanted = ("rule" if mode == "rule" else "llm", MODELS[mode])
     others = sum((d["source"], d["model"]) != wanted for d in run["decisions"])
     checks = [
         (len(run["orders"]) != summary["orders_total"], f"{len(run['orders'])} of {summary['orders_total']} orders exist"),
@@ -178,7 +183,6 @@ def with_run(result: dict, mode: str, drivers: int, run: dict) -> dict:
         "run_at": now(),
         "scenario": SCENARIO, "seed": scenario["seed"],
         "drivers": drivers, "orders": len(scenario["orders"]),
-        "model": MODEL,
         "runs": {**result.get("runs", {}), mode: run},
         "why": None,  # an old explanation does not belong to new numbers
     }
@@ -198,9 +202,9 @@ def save(file: Path, result: dict) -> None:
 
 def print_table(result: dict) -> None:
     columns = ("on_time", "late", "on_time_pct", "total_km", "avg_late_min", "total_late_min", "with_a_choice", "not_nearest", "fallback_decisions")
-    print("run   " + "  ".join(columns))
+    print("run     " + "  ".join(columns))
     for mode, run in result.get("runs", {}).items():
-        print(f"{mode:5} " + "  ".join(f"{run[c]:>{len(c)}}" for c in columns))
+        print(f"{mode:7} " + "  ".join(f"{run[c]:>{len(c)}}" for c in columns))
 
 
 if __name__ == "__main__":

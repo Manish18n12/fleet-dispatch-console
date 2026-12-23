@@ -4,9 +4,9 @@
   "seed": 42,
   "drivers": 10,
   "orders": 40,
-  "model": "openai/gpt-oss-120b",
   "runs": {
     "rule": {
+      "model": null,
       "run_at": "2026-12-23T08:08:33+00:00",
       "problems": [],
       "ai_warnings": [],
@@ -1266,7 +1266,8 @@
         }
       ]
     },
-    "ai": {
+    "groq": {
+      "model": "openai/gpt-oss-120b",
       "run_at": "2026-12-23T08:10:23+00:00",
       "problems": [],
       "ai_warnings": [
