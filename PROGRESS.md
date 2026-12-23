@@ -25,6 +25,7 @@
 | Wed 23 Dec 02:00 | The four zones cover every road point exactly once; the scenario orders are unchanged | `backend/tests/test_zones.py`, `simulator/tests/test_zones.py` |
 | Wed 23 Dec 05:45 | New design on the map and the driver page; no frame over 20 ms with 50 drivers, still or panning | `docs/screenshots/design/` (before and after); all tests: backend 269, simulator 48, web 148 |
 | Wed 23 Dec 05:45 | A street map tile that fails is asked for again (it left a blank strip at the bottom before) | `web/src/dispatcher/tileRetry.test.ts` |
+| Wed 23 Dec 09:03 | Git history checked for secrets and private files (none); main and the phase-1 branches pushed to GitHub. Pull requests still to open: skeleton, live-map, design | `git ls-remote origin` |
 
 ## Choices made without asking (Wed night)
 - Zones are four full-width strips, so the OMR strip also holds roads west of the real OMR (DECISIONS.md 12).
