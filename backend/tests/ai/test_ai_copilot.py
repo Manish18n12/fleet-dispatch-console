@@ -240,3 +240,11 @@ async def test_a_waiting_order_past_its_deadline_is_at_risk_without_an_eta(pool,
     assert [(o["order_id"], o["driver_id"], o["eta"], o["late_by_min"]) for o in result["orders"]] == [(late, None, None, 8.0)]
     [north] = await run(pool, "zone_summary", zone_id="Z-NORTH")
     assert north["orders"]["at_risk"] == 1
+
+
+@pytest.mark.asyncio
+async def test_the_short_name_on_the_page_finds_the_real_order(pool, fake, fleet):
+    """The page shows "Order 1". The answer still carries the real ID, so the check and the link work."""
+    order_id = await fleet.order()
+    result = await answer_question(pool, fake.client({}), "Where is order 1?")
+    assert (result.source, result.ids["orders"]) == ("rule_fallback", [order_id])

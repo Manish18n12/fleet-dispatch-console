@@ -1,4 +1,5 @@
 import type { ApiError, LatLng, Order } from "../contract";
+import { withOrderNames } from "../orderName";
 
 const TIMEOUT_MS = 10_000;
 
@@ -55,7 +56,8 @@ export async function post<T>(url: string, body?: unknown, options: PostOptions 
 }
 
 function readFailure(status: number, answer: ApiError | null): Failure {
-  if (answer?.error?.message) return answer.error;
+  // Only the words people read change; the code stays as the server sent it.
+  if (answer?.error?.message) return { code: answer.error.code, message: withOrderNames(answer.error.message) };
   return { code: "network", message: `The server answered ${status}. Try again.` };
 }
 

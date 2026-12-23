@@ -16,6 +16,7 @@ vi.mock("./fleetMap", () => ({
     setPins = () => {};
     setDriverLines = map.setDriverLines;
     setIncidents = () => {};
+    setPanelOpen = () => {};
     destroy = () => {};
     constructor(_container: HTMLElement, _onBasemap: unknown, onClick: MapClick) {
       map.click = onClick;
@@ -85,15 +86,15 @@ it("opens a driver from a click on the map, with its state, order, position and 
   expect(await panel.findByText("No movement in the last 30 minutes.")).toBeTruthy();
   await vi.waitFor(() => expect(lines().route).toEqual(ROUTE));
 
-  fireEvent.click(panel.getByRole("button", { name: "O00001" }));
-  expect(screen.getByRole("region", { name: "Order O00001" })).toBeTruthy();
+  fireEvent.click(panel.getByRole("button", { name: "Order 1" }));
+  expect(screen.getByRole("region", { name: "Order 1" })).toBeTruthy();
   await vi.waitFor(() => expect(lines().route).toBeUndefined());
 });
 
 it("opens the assigned driver from the order panel, and closing removes the lines", async () => {
   await openPage();
-  fireEvent.click(screen.getByRole("button", { name: /O00001/ }));
-  fireEvent.click(region("Order O00001").getByRole("button", { name: "D0001" }));
+  fireEvent.click(screen.getByRole("button", { name: /Order 1(?!\d)/ }));
+  fireEvent.click(region("Order 1").getByRole("button", { name: "D0001" }));
   await vi.waitFor(() => expect(lines().route).toEqual(ROUTE));
   fireEvent.click(region("Driver D0001").getByRole("button", { name: "Close" }));
   await vi.waitFor(() => expect(lines().route).toBeUndefined());
@@ -151,5 +152,5 @@ it("opens an order from the zone panel", async () => {
   await screen.findByRole("button", { name: "South Zone" });
   click(null, "Z-SOUTH");
   fireEvent.click(within(region("South Zone").getByRole("list", { name: "Open orders" })).getByRole("button"));
-  expect(screen.getByRole("region", { name: "Order O00001" })).toBeTruthy();
+  expect(screen.getByRole("region", { name: "Order 1" })).toBeTruthy();
 });

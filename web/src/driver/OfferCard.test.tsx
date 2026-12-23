@@ -19,6 +19,7 @@ it("counts down from the server's expires_at and removes the buttons at zero", (
   const onAccept = vi.fn();
   const props = { job, pickupDistanceM: 1200, offline: false, onAccept, onReject: vi.fn() };
   render(<OfferCard {...props} expiresAt="2026-12-23T04:00:30Z" />);
+  expect(screen.getByText("New order 1")).toBeTruthy();
   expect(screen.getByRole("timer").textContent).toBe("30s");
   act(() => void vi.advanceTimersByTime(18_000));
   expect(screen.getByRole("timer").textContent).toBe("12s");

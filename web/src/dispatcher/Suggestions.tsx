@@ -1,5 +1,6 @@
 import type { Suggestion, Suggestions as Answer } from "../contract";
 import Notice from "../Notice";
+import { withOrderNames } from "../orderName";
 import type { AssignSource } from "./orderApi";
 import { formatDistance, minutesOver } from "./orderLists";
 import type { DriverSummary } from "./fleet";
@@ -41,7 +42,7 @@ export default function Suggestions({ orderId, onPoint, ...rest }: Props) {
       </div>
       {state.status === "loading" && (
         <p className="hint" role="status">
-          Ranking drivers. This can take up to 25 seconds. You can choose from the list below now.
+          Ranking drivers. This can take up to 25 seconds. You can choose another driver below now.
         </p>
       )}
       {state.status === "error" && (
@@ -86,7 +87,7 @@ function Ranked({ answer: { source, suggestions }, drivers, busy, assigning, onA
                 {assigning === id ? "Assigning…" : "Assign"}
               </button>
               <p className="suggestion-numbers">{numbers(suggestion)}</p>
-              <p className="suggestion-reason">{suggestion.reason}</p>
+              <p className="suggestion-reason">{withOrderNames(suggestion.reason)}</p>
               {driver?.activity !== "free" && <p className="suggestion-reason hint">{id} is not free and online now.</p>}
             </li>
           );

@@ -1,4 +1,5 @@
 import type { ZoneCollection } from "../contract";
+import { coveredEdges, type Edges } from "./mapFrame";
 import { boundsOf, type Bounds } from "./zoneGeometry";
 
 const INSET_PX = 6;
@@ -19,14 +20,14 @@ export interface ScreenBox {
 }
 
 /**
- * Where the top left corner of a board goes: in the top left of the part of its zone that is visible.
- * Null when that part is too small to hold it.
+ * Where the top left corner of a board goes: in the top left of the part of its zone that is visible,
+ * which is inside `free`, the part of the map under no panel. Null when that part is too small to hold it.
  */
-export function boardPosition(zone: ScreenBox, board: Size, map: Size): { x: number; y: number } | null {
-  const left = Math.max(0, zone.left);
-  const top = Math.max(0, zone.top);
-  const width = Math.min(map.width, zone.right) - left;
-  const height = Math.min(map.height, zone.bottom) - top;
+export function boardPosition(zone: ScreenBox, board: Size, free: ScreenBox): { x: number; y: number } | null {
+  const left = Math.max(free.left, zone.left);
+  const top = Math.max(free.top, zone.top);
+  const width = Math.min(free.right, zone.right) - left;
+  const height = Math.min(free.bottom, zone.bottom) - top;
   if (width < board.width + 2 * INSET_PX || height < board.height + 2 * INSET_PX) return null;
   return { x: Math.round(left + INSET_PX), y: Math.round(top + INSET_PX) };
 }
@@ -46,6 +47,7 @@ export class ZoneBoards {
   private readonly root = document.createElement("div");
   private boards: Board[] = [];
   private free: FreeByZone = null;
+  private covered: Edges = coveredEdges(false);
 
   /** `parent` is where the map listens, so dragging and zooming still work with the pointer on a board. */
   constructor(
@@ -72,12 +74,18 @@ export class ZoneBoards {
     this.showFree();
   }
 
+  setCovered(covered: Edges): void {
+    this.covered = covered;
+    this.place();
+  }
+
   /** Call when the map moved. Reads every size before it writes, so the browser does one layout. */
   place(): void {
-    const map = { width: this.container.clientWidth, height: this.container.clientHeight };
+    const { top, right, bottom, left } = this.covered;
+    const free = { left, top, right: this.container.clientWidth - right, bottom: this.container.clientHeight - bottom };
     const positions = this.boards.map(({ bounds, element }) => {
       const size = { width: element.offsetWidth, height: element.offsetHeight };
-      return boardPosition(this.boxOf(bounds), size, map);
+      return boardPosition(this.boxOf(bounds), size, free);
     });
     this.boards.forEach(({ element }, index) => {
       const position = positions[index];

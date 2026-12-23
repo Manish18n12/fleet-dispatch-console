@@ -1,3 +1,4 @@
+import { orderName } from "../orderName";
 import type { SessionState } from "./session";
 import Stone from "./Stone";
 
@@ -22,7 +23,7 @@ export default function TakeOverCard({ state, onTakeOver }: Props) {
     <>
       <Stone cap="plain" title={replaced ? "Taken over in another tab" : "Take over this driver"} label="Take over">
         <p>{explanation(state)}</p>
-        {work.phase !== "idle" && <p className="hint">Order {work.job.order_id} is with this driver now.</p>}
+        {work.phase !== "idle" && <p className="hint">{orderName(work.job.order_id)} is with this driver now.</p>}
         {requested && state.connection === "offline" && (
           <p className="hint">There is no connection. It continues by itself when the server is back.</p>
         )}

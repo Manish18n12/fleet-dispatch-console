@@ -1,3 +1,4 @@
+import { orderName } from "../orderName";
 import Fact from "./Fact";
 import { distanceParts, formatPoint, formatTime } from "./format";
 import Kerb from "./Kerb";
@@ -33,7 +34,7 @@ export default function JobCard({ phase, job, leg, onPickedUp, onDelivered }: Pr
       >
         {leg && <Leg leg={leg} place={place} />}
         <dl className="facts">
-          <Fact label="Order">{job.order_id}</Fact>
+          <Fact label="Order">{orderName(job.order_id).replace("Order ", "")}</Fact>
           <Fact label="Deliver by">{formatTime(job.deadline)}</Fact>
           {job.eta && !isLate && <Fact label="Delivery">expected {formatTime(job.eta)}</Fact>}
           {job.delay_min > 0 && <Fact label="Delay">{Math.round(job.delay_min)} min</Fact>}

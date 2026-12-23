@@ -16,6 +16,7 @@
   --ink-press: #0e1214;
   --line: #d5dadc; /* around boards and panels */
   --line-strong: #7c878d; /* around controls: 3:1 on white and on land */
+  --zone-line: #929ca1; /* zone borders: grey, so it cannot be read as a state */
 
   --space-1: 4px;
   --space-2: 8px;
@@ -23,6 +24,8 @@
   --space-4: 16px;
   --space-6: 24px;
   --corner: 8px;
+  --corner-panel: 12px; /* the white panels that float over the dispatcher's map */
+  --gap-panel: 8px; /* between those panels and the edge of the window */
   --rule: 1px solid var(--line);
   --control-edge: 1px solid var(--line-strong);
   --stone-edge: 2px solid var(--ink);

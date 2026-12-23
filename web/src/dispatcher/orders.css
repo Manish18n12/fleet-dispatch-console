@@ -26,6 +26,9 @@
   border-bottom: var(--rule);
   background: var(--white);
 }
+.dispatcher .order-group li {
+  padding-top: var(--space-1);
+}
 .dispatcher :is(.order-group, .assign, .zone-list, .line-key) ul,
 .dispatcher ul.line-key {
   list-style: none;
@@ -36,7 +39,7 @@
   align-items: center;
   box-sizing: border-box;
   width: 100%;
-  border: 1px solid transparent;
+  border: 2px solid transparent;
   border-radius: var(--corner);
   background: none;
   color: inherit;
@@ -45,15 +48,16 @@
   cursor: pointer;
 }
 .dispatcher :is(.order-row, .driver-row):hover {
+  border-color: var(--line);
   background: var(--rest);
 }
 .dispatcher .order-row {
-  grid-template-columns: 24px 56px minmax(0, 1fr) auto;
-  min-height: 44px;
-  padding: 2px var(--space-1);
+  grid-template-columns: 24px 76px minmax(0, 1fr) auto;
+  min-height: 52px;
+  padding: var(--space-1) var(--space-2) var(--space-1) var(--space-1);
 }
 .dispatcher .order-row[aria-current] {
-  border-color: var(--line-strong);
+  border-color: var(--ink);
   background: var(--rest);
 }
 .dispatcher .order-stone {
@@ -74,21 +78,31 @@
   white-space: nowrap;
 }
 
-/* Floats over the map, so it has the shadow. */
-.dispatcher .panel {
+/* Where the right panel goes. It stays while one panel replaces another. */
+.dispatcher .panel-slot {
   position: absolute;
-  top: var(--space-2);
-  right: var(--space-2);
-  bottom: var(--space-2);
+  top: var(--covered-top);
+  right: var(--gap-panel);
+  bottom: var(--gap-panel);
   z-index: 4;
+  width: 320px;
+}
+.dispatcher .panel {
   display: flex;
   flex-direction: column;
-  width: 320px;
+  height: 100%;
   overflow: hidden;
-  border: var(--rule);
-  border-radius: var(--corner);
-  background: var(--white);
-  box-shadow: var(--shadow);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .dispatcher .panel-slot {
+    animation: panel-in 180ms ease-out;
+  }
+}
+@keyframes panel-in {
+  from {
+    opacity: 0;
+    transform: translateX(24px);
+  }
 }
 .dispatcher .panel-head {
   display: flex;
@@ -102,13 +116,23 @@
   overflow-y: auto;
   padding: var(--space-4);
 }
-.dispatcher :is(.panel-body, .panel-body form, .assign, .line-key) {
+.dispatcher :is(.panel-body, .panel-body form, .assign, .assign-body, .line-key) {
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
 }
-.dispatcher :is(.assign, .line-key) {
-  gap: var(--space-2);
+.dispatcher :is(.assign, .assign-body, .line-key) {
+  gap: var(--space-3);
+}
+.dispatcher .assign-body[hidden] {
+  display: none;
+}
+/* Stays in sight while the long list under it scrolls. */
+.dispatcher .assign-go {
+  position: sticky;
+  top: 0;
+  /* Covers the rows that pass above and just under it. */
+  box-shadow: 0 calc(-1 * var(--space-4)) 0 var(--white), 0 var(--space-2) 0 var(--white);
 }
 .dispatcher .panel-body > * {
   flex: none;
@@ -184,11 +208,12 @@
 }
 .dispatcher .driver-row {
   grid-template-columns: 56px minmax(0, 1fr) auto;
-  min-height: 36px;
+  min-height: 44px;
   padding: var(--space-1) var(--space-2);
 }
 .dispatcher .driver-row[aria-pressed="true"],
 .dispatcher .driver-row[aria-pressed="true"]:hover {
+  border-color: var(--ink);
   background: var(--ink);
   color: var(--white);
 }
@@ -217,6 +242,9 @@
   text-decoration: underline;
   text-underline-offset: 3px;
   cursor: pointer;
+}
+.dispatcher .link-btn:hover {
+  text-decoration-thickness: 2px;
 }
 .dispatcher .link-btn {
   min-height: 24px;
@@ -266,13 +294,10 @@
   text-align: left;
 }
 
-/* The panel covers the right side, so what sits there moves out of its way. */
-.dispatcher .with-panel :is(.maplibregl-ctrl-top-right, .maplibregl-ctrl-bottom-right, .notice-bottom) {
-  right: 336px;
-}
+/* The panel takes the sea, so the top notice goes to the other side of the zones. */
 .dispatcher .with-panel .notice-top {
   right: auto;
-  left: var(--space-3);
+  left: calc(var(--covered-left) + var(--space-1));
 }
 .dispatcher .picking .maplibregl-canvas {
   cursor: crosshair;

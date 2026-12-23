@@ -28,6 +28,7 @@ vi.mock("./fleetMap", () => ({
     setDriverLines = map.setDriverLines;
     loadBasemap = map.loadBasemap;
     setIncidents = () => {};
+    setPanelOpen = () => {};
     destroy = map.destroy;
     constructor(_container: HTMLElement, onBasemap: (status: BasemapStatus) => void, onClick: typeof map.click) {
       if (map.broken) throw new Error("no WebGL");
@@ -79,7 +80,11 @@ it("shows waiting states first, then live drivers, zones, clock and latency", as
   await openPage();
   expect(connection()).toBe("Connecting");
   expect(screen.getByText("Waiting for driver positions…")).toBeTruthy();
+  const meter = () => within(screen.getByRole("region", { name: "Update latency" }));
+  fireEvent.click(meter().getByRole("button", { name: "Update latency p95 –" }));
   expect(screen.getByText(/nothing to measure/)).toBeTruthy();
+  fireEvent.click(meter().getByRole("button"));
+  expect(screen.queryByText(/nothing to measure/)).toBeNull();
   expect(await screen.findByText("OMR Zone")).toBeTruthy();
   await vi.waitFor(() => expect(map.setZones).toHaveBeenCalledWith(ZONES));
 
@@ -96,7 +101,7 @@ it("shows waiting states first, then live drivers, zones, clock and latency", as
   expect(screen.getByText("of 2 drivers online").parentElement!.textContent).toBe("1 of 2 drivers online");
   expect(screen.getByText("09:00:00")).toBeTruthy();
   expect(screen.getByText("Paused")).toBeTruthy();
-  expect(await within(screen.getByRole("region", { name: "Update latency" })).findByText("p95")).toBeTruthy();
+  expect(await meter().findByRole("button", { name: /^Update latency p95 \d+ ms$/ })).toBeTruthy();
   expect(window.__fleetLatency!.read().count).toBe(1);
   await vi.waitFor(() => expect(map.setDrivers.mock.lastCall![0].features).toHaveLength(2));
 });

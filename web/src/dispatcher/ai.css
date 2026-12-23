@@ -1,8 +1,8 @@
 /* Suggestions, copilot and incidents. docs/DESIGN.md section 8. */
 .dispatcher .map-tools {
   position: absolute;
-  top: 12px;
-  left: 12px;
+  top: calc(var(--covered-top) + var(--space-1));
+  left: calc(var(--covered-left) + var(--space-1));
   z-index: 3;
   display: flex;
   gap: var(--space-2);
@@ -12,7 +12,7 @@
 }
 /* With the panel open the top notice comes to the left, under the two buttons. */
 .dispatcher .with-panel .notice-top {
-  top: 60px;
+  top: calc(var(--covered-top) + 52px);
 }
 
 .dispatcher :is(.suggestions, .examples, .answers, .exchange) {
@@ -35,8 +35,12 @@
   grid-template-columns: minmax(0, 1fr) auto;
   gap: 2px var(--space-2);
   align-items: center;
-  padding: var(--space-2) 0;
+  padding: var(--space-3) var(--space-2);
   border-top: var(--rule);
+  border-radius: var(--corner);
+}
+.dispatcher .suggestions li:is(:hover, :focus-within) {
+  background: var(--rest);
 }
 .dispatcher .suggestion-driver {
   overflow-wrap: anywhere;
@@ -99,9 +103,9 @@
   gap: 0 var(--space-2);
   align-items: center;
   width: 100%;
-  min-height: 44px;
-  padding: 2px var(--space-1);
-  border: 1px solid transparent;
+  min-height: 52px;
+  padding: var(--space-1) var(--space-2);
+  border: 2px solid transparent;
   border-radius: var(--corner);
   background: none;
   color: inherit;
@@ -110,6 +114,7 @@
   cursor: pointer;
 }
 .dispatcher .incident-row:hover {
+  border-color: var(--line);
   background: var(--rest);
 }
 .dispatcher .incident-row:focus-visible {
@@ -126,10 +131,10 @@
 }
 .dispatcher .affected li {
   display: grid;
-  grid-template-columns: 64px minmax(0, 1fr) auto;
+  grid-template-columns: 76px minmax(0, 1fr) auto;
   gap: var(--space-2);
   align-items: center;
-  min-height: 32px;
+  min-height: 40px;
   border-top: var(--rule);
 }
 

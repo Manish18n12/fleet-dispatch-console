@@ -1,3 +1,4 @@
+import { orderName } from "../orderName";
 import { useEffect, useState } from "react";
 import { prefersReducedMotion } from "../reducedMotion";
 import Fact from "./Fact";
@@ -36,14 +37,14 @@ export default function OfferCard({ job, expiresAt, pickupDistanceM, offline, on
   if (leftMs === 0) {
     return (
       <Stone cap="plain" title="Time is up" label="Offer">
-        <p>Order {job.order_id} was not answered in 30 seconds. It goes back to the dispatcher.</p>
+        <p>{orderName(job.order_id)} was not answered in 30 seconds. It goes back to the dispatcher.</p>
       </Stone>
     );
   }
 
   return (
     <>
-      <Stone cap="offered" title={`New order ${job.order_id}`} label="Offer">
+      <Stone cap="offered" title={`New ${orderName(job.order_id).toLowerCase()}`} label="Offer">
         <p className="giant" role="timer" aria-label={`${seconds} seconds left to answer`}>
           {seconds}
           <small>s</small>

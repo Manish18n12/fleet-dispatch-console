@@ -1,4 +1,5 @@
 import type { Incident, Order } from "../contract";
+import { orderName } from "../orderName";
 import type { DriverSummary } from "./fleet";
 import { INCIDENT_WORDS } from "./incidentStore";
 import Panel from "./Panel";
@@ -137,10 +138,10 @@ function AffectedOrder({ id, order, delayMin, onOpen }: AffectedProps) {
     <li>
       {order ? (
         <button type="button" className="link-btn" onClick={() => onOpen(id)}>
-          {id}
+          {orderName(id)}
         </button>
       ) : (
-        <span>{id}</span>
+        <span>{orderName(id)}</span>
       )}
       <span>{expected(order)}</span>
       <span className="order-fact">+{delayMin} min</span>

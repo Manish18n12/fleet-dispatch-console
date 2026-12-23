@@ -1,3 +1,4 @@
+import { orderName } from "../orderName";
 import { Shape } from "../Shape";
 import { STONE_GRID, STONES } from "../shapes";
 import type { GroupName, Groups, Row } from "./orderLists";
@@ -76,7 +77,7 @@ export function OrderRow({ row: { order, fact }, group, selected, incidentId, on
       <span className="order-stone">
         {group !== "onTime" && <Shape parts={STONES[group]} size={24} grid={STONE_GRID} />}
       </span>
-      <span className="order-id">{order.id}</span>
+      <span className="order-id">{orderName(order.id)}</span>
       <span>{order.driver_id}</span>
       <span className="order-fact">{fact}</span>
       <span className="order-place">

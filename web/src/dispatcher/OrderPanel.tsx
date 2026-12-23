@@ -1,5 +1,6 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import type { Order } from "../contract";
+import { orderName } from "../orderName";
 import { AlertMark } from "../Shape";
 import { assignOrder, cancelOrder, explain, type Result } from "./orderApi";
 import { formatDistance, freeDrivers, isLate, minutesOver, type Candidate } from "./orderLists";
@@ -59,24 +60,11 @@ export default function OrderPanel({ order, drivers, simNow, nowMs, chosen, onCh
   }
 
   return (
-    <Panel title={`Order ${order.id}`} onClose={onClose}>
+    <Panel title={orderName(order.id)} onClose={onClose}>
       <p className="order-status">{statusWords(order)}</p>
       <Countdown order={order} nowMs={nowMs} />
-      <Facts
-        order={order}
-        drivers={drivers}
-        simNow={simNow}
-        incidentId={incidentId}
-        onOpenDriver={onOpenDriver}
-        onOpenIncident={onOpenIncident}
-      />
-      {refusal && (
-        <p className="problem" role="alert">
-          <AlertMark />
-          {refusal}
-        </p>
-      )}
-      {order.status === "created" && (
+      {refusal && <Refusal words={refusal} />}
+      {open && (
         <>
           <Suggestions
             orderId={order.id}
@@ -93,22 +81,46 @@ export default function OrderPanel({ order, drivers, simNow, nowMs, chosen, onCh
             chosen={chosen}
             busy={working ? action : null}
             onChoose={(driverId) => {
-              setRefusal(null);
+              if (driverId) setRefusal(null);
               onChoose(driverId);
             }}
             onAssign={(driverId) => void send("assign", () => assignOrder(order.id, driverId))}
           />
-          <button
-            type="button"
-            className="btn btn-outlined"
-            disabled={working}
-            onClick={() => void send("cancel", () => cancelOrder(order.id))}
-          >
-            {working && action === "cancel" ? "Cancelling order…" : "Cancel order"}
-          </button>
         </>
       )}
+      <Facts
+        order={order}
+        drivers={drivers}
+        simNow={simNow}
+        incidentId={incidentId}
+        onOpenDriver={onOpenDriver}
+        onOpenIncident={onOpenIncident}
+      />
+      {open && (
+        <button
+          type="button"
+          className="btn btn-outlined"
+          disabled={working}
+          onClick={() => void send("cancel", () => cancelOrder(order.id))}
+        >
+          {working && action === "cancel" ? "Cancelling order…" : "Cancel order"}
+        </button>
+      )}
     </Panel>
+  );
+}
+
+/** Scrolls into view, because the button that was refused may be far down the panel. */
+function Refusal({ words }: { words: string }) {
+  const line = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    line.current?.scrollIntoView?.({ block: "nearest" });
+  }, [words]);
+  return (
+    <p ref={line} className="problem" role="alert">
+      <AlertMark />
+      {words}
+    </p>
   );
 }
 
@@ -197,47 +209,76 @@ interface AssignProps {
   candidates: Candidate[];
   chosen: string | null;
   busy: Action | null;
-  onChoose: (driverId: string) => void;
+  onChoose: (driverId: string | null) => void;
   onAssign: (driverId: string) => void;
 }
 
+/** The full list stays closed until it is asked for, or a free driver is clicked on the map. */
 function Assign({ candidates, chosen, busy, onChoose, onAssign }: AssignProps) {
+  const [open, setOpen] = useState(false);
+  const bodyId = useId();
+  const section = useRef<HTMLDivElement>(null);
+  const clickedHere = useRef<string | null>(null);
+  if (chosen !== null && !open) setOpen(true);
+  // The list opens far down the panel, so bring it into view; the same for a driver picked on the map.
+  const reveal = () => section.current?.scrollIntoView?.({ block: "start" });
+  useEffect(() => {
+    if (open) reveal();
+  }, [open]);
+  useEffect(() => {
+    if (chosen !== null && chosen !== clickedHere.current) reveal();
+    clickedHere.current = null;
+  }, [chosen]);
+
+  const toggle = () => {
+    setOpen(!open);
+    // A closed list must not keep a choice nobody can see, and the next map click must open it again.
+    if (open) onChoose(null);
+  };
+  const pick = (driverId: string) => {
+    clickedHere.current = driverId;
+    onChoose(driverId);
+  };
   const picked = candidates.find(({ id }) => id === chosen);
   const listed = candidates.slice(0, LISTED_DRIVERS);
   if (picked && !listed.includes(picked)) listed.push(picked);
   const unlisted = candidates.length - listed.length;
   return (
-    <div className="assign">
-      <h3>Choose a driver</h3>
-      {candidates.length === 0 ? (
-        <p className="hint">No free driver is online.</p>
-      ) : (
-        <p className="hint">Nearest to the pickup first, in a straight line. You can also click a free driver on the map.</p>
-      )}
-      {chosen && !picked && <p className="hint">{chosen} is not free and online, so it cannot take this order.</p>}
-      <button
-        type="button"
-        className="btn btn-main"
-        disabled={!picked || busy !== null}
-        onClick={() => picked && onAssign(picked.id)}
-      >
-        {busy === "assign" ? "Assigning…" : picked ? `Assign to ${picked.id}` : "Assign"}
+    <div className="assign" ref={section}>
+      <button type="button" className="btn btn-outlined" aria-expanded={open} aria-controls={bodyId} onClick={toggle}>
+        Choose another driver
       </button>
-      <ul aria-label="Free drivers">
-        {listed.map(({ id, name, controller, distanceM }) => (
-          <li key={id}>
-            <button type="button" className="driver-row" aria-pressed={id === chosen} onClick={() => onChoose(id)}>
-              <span className="order-id">{id}</span>
-              <span className="driver-name">
-                {name}
-                {controller === "human" && ", on a phone"}
-              </span>
-              <span>{distanceM === null ? "–" : formatDistance(distanceM)}</span>
-            </button>
-          </li>
-        ))}
-      </ul>
-      {unlisted > 0 && <p className="hint">And {unlisted} more, further away.</p>}
+      <div id={bodyId} className="assign-body" hidden={!open}>
+        {candidates.length === 0 ? (
+          <p className="hint">No free driver is online.</p>
+        ) : (
+          <p className="hint">Nearest to the pickup first, in a straight line. You can also click a free driver on the map.</p>
+        )}
+        {chosen && !picked && <p className="hint">{chosen} is not free and online, so it cannot take this order.</p>}
+        <button
+          type="button"
+          className="btn btn-main assign-go"
+          disabled={!picked || busy !== null}
+          onClick={() => picked && onAssign(picked.id)}
+        >
+          {busy === "assign" ? "Assigning…" : picked ? `Assign to ${picked.id}` : "Assign"}
+        </button>
+        <ul aria-label="Free drivers">
+          {listed.map(({ id, name, controller, distanceM }) => (
+            <li key={id}>
+              <button type="button" className="driver-row" aria-pressed={id === chosen} onClick={() => pick(id)}>
+                <span className="order-id">{id}</span>
+                <span className="driver-name">
+                  {name}
+                  {controller === "human" && ", on a phone"}
+                </span>
+                <span>{distanceM === null ? "–" : formatDistance(distanceM)}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+        {unlisted > 0 && <p className="hint">And {unlisted} more, further away.</p>}
+      </div>
     </div>
   );
 }

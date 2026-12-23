@@ -14,9 +14,11 @@ import "maplibre-gl/dist/maplibre-gl.css";
 import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url";
 import type { Incident, LatLng, LineString, ZoneCollection } from "../contract";
 import { PALETTE } from "../palette";
+import { prefersReducedMotion } from "../reducedMotion";
 import { MARKER_GRID, MARKERS, SELECTED_RING, type MarkerName, type ShapePart } from "../shapes";
 import type { DriverFeatures } from "./fleet";
 import { INCIDENT_WORDS } from "./incidentStore";
+import { coveredEdges, fitPadding, moveMs } from "./mapFrame";
 import { roadsFirst } from "./streetStyle";
 import { TileRetry, type TileRef } from "./tileRetry";
 import { boardZoneId, ZoneBoards, type FreeByZone } from "./zoneBoards";
@@ -44,7 +46,6 @@ const ROUTE = "fleet-driver-route";
 const TRAIL = "fleet-driver-trail";
 /** How far from a marker a click still counts as a click on it. */
 const HIT_PX = 6;
-const FIT_PADDING_PX = 16;
 /** Which marker is on top where drivers overlap: the last one. */
 const DRAW_ORDER: MarkerName[] = ["offline", "free", "busy-unknown", "busy", "offered", "late-unknown", "late"];
 /** Markers are drawn at twice their size, so they stay sharp on dense screens. */
@@ -92,7 +93,10 @@ export class FleetMap {
   private tileRetry: TileRetry;
   private pins: Marker[] = [];
   private incidents: Marker[] = [];
-  private fitted = false;
+  private zoneArea: [[number, number], [number, number]] | null = null;
+  private panelOpen = false;
+  /** Once the dispatcher has panned or zoomed, the view is theirs and the map moves no more by itself. */
+  private movedByHand = false;
 
   constructor(
     container: HTMLElement,
@@ -103,7 +107,7 @@ export class FleetMap {
       container,
       style: PLAIN_STYLE,
       bounds: CHENNAI,
-      fitBoundsOptions: { padding: 24 },
+      fitBoundsOptions: { padding: fitPadding(false) },
       attributionControl: false,
       dragRotate: false,
       pitchWithRotate: false,
@@ -116,6 +120,10 @@ export class FleetMap {
     this.map.addControl(new ScaleControl({ unit: "metric" }), "bottom-left");
     this.boards = new ZoneBoards(this.map.getCanvasContainer(), container, (lng, lat) => this.map.project([lng, lat]));
     this.map.on("move", () => this.boards.place());
+    this.map.on("movestart", (event) => {
+      // Only a move that a person made carries the browser event that caused it.
+      if ((event as { originalEvent?: Event }).originalEvent) this.movedByHand = true;
+    });
     this.map.on("click", ({ point, lngLat, originalEvent }) => {
       // A board covers whatever is under it, so a press on it means the zone.
       const zoneId = boardZoneId(originalEvent.target);
@@ -155,7 +163,15 @@ export class FleetMap {
     this.zones = zones;
     this.source(ZONES)?.setData(zones).catch(ignoreRemovedSource);
     this.boards.setZones(zones);
-    this.fitOnce(zones);
+    this.fitFirstZones(zones);
+  }
+
+  /** The right panel opened or closed, so the free part of the map changed. */
+  setPanelOpen(open: boolean): void {
+    if (open === this.panelOpen) return;
+    this.panelOpen = open;
+    this.boards.setCovered(coveredEdges(open));
+    this.fitZones(moveMs(prefersReducedMotion()));
   }
 
   setPins(pins: Pin[]): void {
@@ -206,18 +222,20 @@ export class FleetMap {
     this.map.remove();
   }
 
-  /** The first zones decide the view. Later loads leave it where the dispatcher put it. */
-  private fitOnce({ features }: ZoneCollection): void {
+  /** The first zones decide the view. Later loads leave it as it is. */
+  private fitFirstZones({ features }: ZoneCollection): void {
     const all = features.flatMap((zone) => boundsOf(zone) ?? []);
-    if (this.fitted || all.length === 0) return;
-    this.fitted = true;
-    this.map.fitBounds(
-      [
-        [Math.min(...all.map((b) => b.west)), Math.min(...all.map((b) => b.south))],
-        [Math.max(...all.map((b) => b.east)), Math.max(...all.map((b) => b.north))],
-      ],
-      { padding: FIT_PADDING_PX, animate: false },
-    );
+    if (this.zoneArea || all.length === 0) return;
+    this.zoneArea = [
+      [Math.min(...all.map((b) => b.west)), Math.min(...all.map((b) => b.south))],
+      [Math.max(...all.map((b) => b.east)), Math.max(...all.map((b) => b.north))],
+    ];
+    this.fitZones(0);
+  }
+
+  private fitZones(duration: number): void {
+    if (!this.zoneArea || this.movedByHand) return;
+    this.map.fitBounds(this.zoneArea, { padding: fitPadding(this.panelOpen), linear: true, duration });
   }
 
   private driverAt({ x, y }: { x: number; y: number }): string | null {
@@ -280,11 +298,18 @@ export class FleetMap {
     this.driversBusy = false; // an update the old style was preparing is gone with it
     this.map.addSource(ZONES, { type: "geojson", data: this.zones });
     this.map.addSource(DRIVERS, { type: "geojson", data: this.drivers });
+    // Quiet on purpose: the drivers must stand out, not the boxes.
+    this.map.addLayer({
+      id: "fleet-zone-fill",
+      type: "fill",
+      source: ZONES,
+      paint: { "fill-color": PALETTE.slate, "fill-opacity": 0.04 },
+    });
     this.map.addLayer({
       id: "fleet-zone-line",
       type: "line",
       source: ZONES,
-      paint: { "line-color": PALETTE.slate, "line-width": 1.5 },
+      paint: { "line-color": PALETTE["zone-line"], "line-width": 1 },
     });
     this.addDriverLines();
     for (const name of DRAW_ORDER) {

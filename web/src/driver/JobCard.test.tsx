@@ -100,3 +100,9 @@ it("says late in words, and shows the delay", () => {
   expect(screen.queryByText("Delivery")).toBeNull();
   expect(screen.getByText("Delay").nextSibling!.textContent).toBe("15 min");
 });
+
+it("shows the short order number", () => {
+  const { container } = render(card());
+  expect(container.textContent).toContain("Order1Deliver by");
+  expect(container.textContent).not.toContain("O00001");
+});
