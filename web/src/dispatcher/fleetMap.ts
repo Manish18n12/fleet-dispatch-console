@@ -97,6 +97,7 @@ export class FleetMap {
   private lines: MapLines = { route: null, trail: null };
   private basemapRequest: AbortController | null = null;
   private tileRetry: TileRetry;
+  private basemapFailed = false;
   private pins: Marker[] = [];
   private incidents: Marker[] = [];
   private zoneArea: [[number, number], [number, number]] | null = null;
@@ -106,7 +107,7 @@ export class FleetMap {
 
   constructor(
     container: HTMLElement,
-    private onBasemap: (status: BasemapStatus) => void,
+    private showBasemap: (status: BasemapStatus) => void,
     onClick: MapClick,
   ) {
     this.map = new MapLibreMap({
@@ -141,10 +142,20 @@ export class FleetMap {
     this.map.on("style.load", () => this.addOverlay());
     this.tileRetry = new TileRetry(({ sourceId, canonical }) => {
       if (this.map.getSource(sourceId)) this.map.refreshTiles(sourceId, [canonical]);
-    }, onBasemap);
+    }, this.onBasemap);
     this.watchTiles();
+    window.addEventListener("online", this.loadMissingBasemap);
     void this.loadBasemap();
   }
+
+  private onBasemap = (status: BasemapStatus): void => {
+    this.basemapFailed = status === "failed";
+    this.showBasemap(status);
+  };
+
+  private loadMissingBasemap = (): void => {
+    if (this.basemapFailed) void this.loadBasemap();
+  };
 
   async loadBasemap(): Promise<void> {
     this.basemapRequest?.abort();
@@ -220,6 +231,7 @@ export class FleetMap {
   }
 
   destroy(): void {
+    window.removeEventListener("online", this.loadMissingBasemap);
     const request = this.basemapRequest;
     this.basemapRequest = null;
     request?.abort();
@@ -265,7 +277,7 @@ export class FleetMap {
       if (!isStreetMapEvent(event)) return console.error(event.error);
       const tile = tileOf(event);
       if (tile) this.tileRetry.tileFailed(tile);
-      else this.onBasemap("failed");
+      else this.tileRetry.sourceFailed();
     });
     this.map.on("sourcedata", (event) => {
       const tile = isStreetMapEvent(event) && tileOf(event);

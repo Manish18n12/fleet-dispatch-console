@@ -92,3 +92,18 @@ it("leaves the view alone after the dispatcher has moved it, but not after its o
   map.setPanelOpen(false);
   expect(moves()).toHaveLength(2);
 });
+
+it("loads a street map that failed again when the network is back, and leaves a good one alone", async () => {
+  const load = vi.fn(() => Promise.reject(new Error("no network")));
+  vi.stubGlobal("fetch", load);
+  const map = createMap();
+  window.dispatchEvent(new Event("online")); // still loading
+  expect(load).toHaveBeenCalledTimes(1);
+  await vi.waitFor(() => {
+    window.dispatchEvent(new Event("online"));
+    expect(load).toHaveBeenCalledTimes(2);
+  });
+  map.destroy();
+  window.dispatchEvent(new Event("online"));
+  expect(load).toHaveBeenCalledTimes(2);
+});

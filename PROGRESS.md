@@ -45,6 +45,8 @@
 - Low-accuracy points are saved but don't move the dot.
 - Two unused files were removed (`web/src/HealthBanner.tsx`, `web/src/useHealth.ts`): the map page shows the connection itself.
 - `test_skeleton.py` checks the seed data in the test database now, because live drivers drive outside the zones. The checks are the same.
+| Wed 23 Dec 14:01 | Offline, on the real stack: driver offline (GPS, picked up, delivered and a note wait on the device) and dispatcher offline; signal lost again in the middle of the queue and the page reloaded; nothing lost, nothing twice, right order | `npm run check:offline`: 14 of 14 checks, `docs/results/offline.json`, `docs/screenshots/offline/` |
+| Wed 23 Dec 14:01 | Found by that test and fixed: when the network dropped just after opening, the street map stayed empty without a message. Now the page says so and loads it again by itself | `tileRetry.test.ts`, `fleetMap.test.ts`, seen in Chrome; web 251 tests |
 
 ## Choices made without asking (Wed afternoon)
 - Phase 3 is one stack of branches: polish on top of `phase-2/ai`, resilience on top of polish.

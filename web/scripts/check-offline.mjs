@@ -142,7 +142,7 @@ async function checkDriver(browser) {
   await until("an empty queue", async () => (await queueOf(phone)).waiting === 0 && log.received.at(-1) !== undefined);
   await wait(3000);
   await phone.screenshot({ path: `${PICTURES}/2-driver-back-online.png` });
-  await press("Release this driver");
+  await press("Give back to the simulator");
   await until("the release", async () => (await api(`/drivers/${DRIVER}`)).controller === "sim");
 
   const { highest } = await queueOf(phone);
@@ -205,6 +205,7 @@ async function checkDispatcher(browser) {
   const place = { lat: 13.0827, lng: 80.2707 };
   await createOrder(place);
   await until("a live event", async () => log.received.some((m) => m.type === "event"));
+  await until("the street map", async () => (await desk.locator("body").innerText()).includes("OpenFreeMap"));
 
   await signal.cut(desk);
   const lastSeen = Math.max(...log.received.map((m) => m.event_id ?? m.last_event_id ?? 0));
@@ -253,4 +254,4 @@ try {
 }
 await writeFile(RESULT, `${JSON.stringify({ run_at: runAt, driver, dispatcher, checks }, null, 2)}\n`);
 console.log(failures ? `\n${failures} FAILED` : "\nALL PASSED");
-process.exitCode = failures ? 1 : 0;
+process.exit(failures ? 1 : 0); // after a failure the proxy may still be open
