@@ -200,3 +200,9 @@ Key technical choices, what else we considered, and what we gave up. Newest at t
 - Another provider or a cached reply can answer, so the page says "AI", not which model. The API says which one.
 - Opening an order that needs a driver uses one call of the free quota. The same situation again comes from the cache.
 - A true copilot answer is sometimes refused. We prefer that to an invented one.
+
+### 27. A second comparison with 11 drivers (written before its AI run)
+- **Why:** with 10 drivers only 14 of the 40 decisions had two or more free drivers. In the other 26 there was nobody to choose from, so that run says little about the AI. It stays published as it is.
+- **How the number was chosen:** the smallest number of drivers where at least half of the decisions have a choice, found with the nearest-driver rule only: 10 drivers gave 14 of 40, 11 drivers gave 21 of 40 (`docs/results/choose_drivers.json`).
+- **What stays the same:** the 40 orders, the seed, the AI prompt and the rule. Only the number of drivers changes.
+- **Promise:** the AI had not been asked with 11 drivers when this was committed. The result is published whoever wins.

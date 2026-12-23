@@ -1,0 +1,26 @@
+{
+  "run_at": "2026-12-23T08:11:16+00:00",
+  "scenario": "compare_40_orders",
+  "dispatch": "rule",
+  "steps": [
+    {
+      "drivers": 10,
+      "with_a_choice": 14,
+      "on_time": 14,
+      "late": 26,
+      "total_km": 670.1,
+      "avg_late_min": 14.9,
+      "problems": []
+    },
+    {
+      "drivers": 11,
+      "with_a_choice": 21,
+      "on_time": 19,
+      "late": 21,
+      "total_km": 645.9,
+      "avg_late_min": 12.2,
+      "problems": []
+    }
+  ],
+  "chosen_drivers": 11
+}
