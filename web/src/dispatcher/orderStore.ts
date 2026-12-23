@@ -1,4 +1,4 @@
-import type { Controller, DriverStatus, Order, ReturnedOrder } from "../contract";
+import type { Controller, DriverStatus, EtaUpdate, Order, ReturnedOrder } from "../contract";
 
 /** What an event says about one driver (CONTRACTS.md §5, last column). */
 export interface DriverChange {
@@ -40,7 +40,7 @@ export class OrderStore {
       return { id: driver_id, controller };
     }
     if (eventType === "order.eta_updated") {
-      this.moveEta(payload as { order_id: string; new_eta: string | null });
+      this.moveEta(payload as EtaUpdate);
       return null;
     }
     if (!ORDER_EVENTS.has(eventType)) return null;
@@ -56,8 +56,9 @@ export class OrderStore {
     return id && status ? { id, status } : null;
   }
 
-  private moveEta({ order_id, new_eta }: { order_id: string; new_eta: string | null }): void {
+  /** Both values are totals, not steps, so the same event twice changes nothing more. */
+  private moveEta({ order_id, new_eta, delay_min }: EtaUpdate): void {
     const order = this.orders.get(order_id);
-    if (order) this.orders.set(order_id, { ...order, eta: new_eta });
+    if (order) this.orders.set(order_id, { ...order, eta: new_eta, delay_min: delay_min ?? order.delay_min });
   }
 }

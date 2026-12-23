@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import type { ZoneCollection } from "../contract";
+import type { Incident, ZoneCollection } from "../contract";
 import Notice from "../Notice";
 import { prefersReducedMotion } from "../reducedMotion";
 import type { Fleet } from "./fleet";
@@ -16,12 +16,13 @@ interface Props {
   zones: ZoneCollection | null;
   freeByZone: FreeByZone;
   pins: Pin[];
+  incidents: Incident[];
   selectedDriverId: string | null;
   lines: MapLines;
   onClick: MapClick;
 }
 
-export default function MapCanvas({ fleet, zones, freeByZone, pins, selectedDriverId, lines, onClick }: Props) {
+export default function MapCanvas({ fleet, zones, freeByZone, pins, incidents, selectedDriverId, lines, onClick }: Props) {
   const container = useRef<HTMLDivElement>(null);
   // The map is made once, so it calls whatever handler is current.
   const click = useRef(onClick);
@@ -57,6 +58,10 @@ export default function MapCanvas({ fleet, zones, freeByZone, pins, selectedDriv
   useEffect(() => {
     map?.setPins(pins);
   }, [map, pins]);
+
+  useEffect(() => {
+    map?.setIncidents(incidents);
+  }, [map, incidents]);
 
   useEffect(() => {
     map?.setDriverLines(lines);

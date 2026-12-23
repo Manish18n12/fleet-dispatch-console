@@ -15,6 +15,7 @@ vi.mock("./fleetMap", () => ({
     setDrivers = () => {};
     setPins = () => {};
     setDriverLines = map.setDriverLines;
+    setIncidents = () => {};
     destroy = () => {};
     constructor(_container: HTMLElement, _onBasemap: unknown, onClick: MapClick) {
       map.click = onClick;
@@ -71,7 +72,7 @@ async function openPage(orders: Order[] = [assigned], strict = false) {
 
 const region = (name: string) => within(screen.getByRole("region", { name }));
 const click = (driverId: string | null, zoneId: string | null = null) =>
-  act(() => map.click({ lat: 13.02, lng: 80.23 }, driverId, zoneId));
+  act(() => map.click({ lat: 13.02, lng: 80.23 }, driverId, zoneId, null));
 const lines = () => map.setDriverLines.mock.lastCall![0] as MapLines;
 
 it("opens a driver from a click on the map, with its state, order, position and lines", async () => {

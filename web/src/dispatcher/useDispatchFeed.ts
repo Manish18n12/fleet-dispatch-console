@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import type { DispatchMessage, Order } from "../contract";
+import type { DispatchMessage, Incident, Order } from "../contract";
 import { DispatchSocket, type ConnectionStatus } from "./dispatchSocket";
 import { Fleet, type DriverSummary, type FleetCounts } from "./fleet";
 import { LatencyHistogram, RollingLatency, type LatencyStats } from "./latency";
@@ -14,6 +14,11 @@ export interface FeedView {
   counts: FleetCounts;
   drivers: DriverSummary[];
   orders: Order[];
+  /** Newest first. The same array until something changes. */
+  incidents: Incident[];
+  /** Arrived while the page was open and not looked at yet. */
+  unseenIncidents: Incident[];
+  delayedBy: ReadonlyMap<string, string>;
   /** Real time of this view, for the offer countdown. */
   nowMs: number;
   latency: LatencyStats;
@@ -61,6 +66,9 @@ class DispatchFeed {
       counts: this.fleet.counts(now),
       drivers: this.fleet.places(now),
       orders: this.fleet.orders.all(),
+      incidents: this.fleet.incidents.all(),
+      unseenIncidents: this.fleet.incidents.unseen(),
+      delayedBy: this.fleet.incidents.delayedBy(),
       nowMs: now,
       latency: this.rolling.stats(now),
       clock: clock && {
@@ -80,7 +88,13 @@ class DispatchFeed {
   }
 }
 
-export function useDispatchFeed(): { fleet: Fleet; view: FeedView; addOrder: (order: Order) => void } {
+export function useDispatchFeed(): {
+  fleet: Fleet;
+  view: FeedView;
+  addOrder: (order: Order) => void;
+  /** Marks one new incident, or all of them, as looked at. */
+  seeIncidents: (id?: string) => void;
+} {
   const [feed] = useState(() => new DispatchFeed());
   const [view, setView] = useState(() => feed.view());
 
@@ -102,5 +116,13 @@ export function useDispatchFeed(): { fleet: Fleet; view: FeedView; addOrder: (or
     [feed],
   );
 
-  return { fleet: feed.fleet, view, addOrder };
+  const seeIncidents = useCallback(
+    (id?: string) => {
+      feed.fleet.incidents.see(id);
+      setView(feed.view());
+    },
+    [feed],
+  );
+
+  return { fleet: feed.fleet, view, addOrder, seeIncidents };
 }

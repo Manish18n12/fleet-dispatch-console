@@ -26,6 +26,7 @@ interface Props {
   simNow: number | null;
   /** No snapshot yet, so no number is known. */
   unknown: boolean;
+  delayedBy: ReadonlyMap<string, string>;
   onOpenOrder: (orderId: string) => void;
   onOpenDriver: (driverId: string) => void;
   onClose: () => void;
@@ -51,12 +52,12 @@ export default function ZonePanel({ zoneId, zones, retry, onClose, ...rest }: Pr
   );
 }
 
-interface BodyProps extends Pick<Props, "onOpenOrder" | "onOpenDriver"> {
+interface BodyProps extends Pick<Props, "delayedBy" | "onOpenOrder" | "onOpenDriver"> {
   name: string;
   view: ZoneView;
 }
 
-function ZoneBody({ name, view, onOpenOrder, onOpenDriver }: BodyProps) {
+function ZoneBody({ name, view, delayedBy, onOpenOrder, onOpenDriver }: BodyProps) {
   return (
     <>
       <StateTables view={view} />
@@ -68,7 +69,13 @@ function ZoneBody({ name, view, onOpenOrder, onOpenDriver }: BodyProps) {
           <ul aria-label="Open orders">
             {view.openOrders.map(({ row, group }) => (
               <li key={row.order.id}>
-                <OrderRow row={row} group={group} selected={false} onOpen={onOpenOrder} />
+                <OrderRow
+                  row={row}
+                  group={group}
+                  selected={false}
+                  incidentId={delayedBy.get(row.order.id)}
+                  onOpen={onOpenOrder}
+                />
               </li>
             ))}
           </ul>

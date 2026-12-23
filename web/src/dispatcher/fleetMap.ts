@@ -12,10 +12,11 @@ import {
 import "maplibre-gl/dist/maplibre-gl.css";
 // MapLibre 6 ships its worker as a separate module; this makes Vite bundle it in dev and in the build.
 import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url";
-import type { LatLng, LineString, ZoneCollection } from "../contract";
+import type { Incident, LatLng, LineString, ZoneCollection } from "../contract";
 import { PALETTE } from "../palette";
 import { MARKER_GRID, MARKERS, SELECTED_RING, type MarkerName, type ShapePart } from "../shapes";
 import type { DriverFeatures } from "./fleet";
+import { INCIDENT_WORDS } from "./incidentStore";
 import { roadsFirst } from "./streetStyle";
 import { TileRetry, type TileRef } from "./tileRetry";
 import { boardZoneId, ZoneBoards, type FreeByZone } from "./zoneBoards";
@@ -55,8 +56,11 @@ export interface Pin {
   label: string;
 }
 
-/** A click on the map, with the driver under it, or the zone whose board it hit. */
-export type MapClick = (at: LatLng, driverId: string | null, zoneId: string | null) => void;
+/** Up and to the right of the place, so the marker of the driver who reported it stays visible. */
+const INCIDENT_OFFSET_PX: [number, number] = [6, -6];
+
+/** A click on the map, with the driver under it, or the zone or incident whose board it hit. */
+export type MapClick = (at: LatLng, driverId: string | null, zoneId: string | null, incidentId: string | null) => void;
 
 /** The open driver's planned path and recent movement. Null or undefined draws nothing. */
 export interface MapLines {
@@ -87,6 +91,7 @@ export class FleetMap {
   private basemapRequest: AbortController | null = null;
   private tileRetry: TileRetry;
   private pins: Marker[] = [];
+  private incidents: Marker[] = [];
   private fitted = false;
 
   constructor(
@@ -114,7 +119,9 @@ export class FleetMap {
     this.map.on("click", ({ point, lngLat, originalEvent }) => {
       // A board covers whatever is under it, so a press on it means the zone.
       const zoneId = boardZoneId(originalEvent.target);
-      onClick({ lat: lngLat.lat, lng: lngLat.lng }, zoneId ? null : this.driverAt(point), zoneId);
+      const incidentId = boardIncidentId(originalEvent.target);
+      const driverId = zoneId || incidentId ? null : this.driverAt(point);
+      onClick({ lat: lngLat.lat, lng: lngLat.lng }, driverId, zoneId, incidentId);
     });
     // Fires for the plain style and again for the street map style, which starts without our layers.
     this.map.on("style.load", () => this.addOverlay());
@@ -155,6 +162,16 @@ export class FleetMap {
     this.pins.forEach((pin) => pin.remove());
     this.pins = pins.map(({ at, label }) =>
       new Marker({ element: createPin(label), anchor: "bottom", offset: [0, 4] }).setLngLat(at).addTo(this.map),
+    );
+  }
+
+  setIncidents(incidents: Incident[]): void {
+    this.incidents.forEach((marker) => marker.remove());
+    // Newest added last, so it is on top where two share a place.
+    this.incidents = [...incidents].reverse().map((incident) =>
+      new Marker({ element: createIncidentBoard(incident), anchor: "bottom-left", offset: INCIDENT_OFFSET_PX })
+        .setLngLat(incident.loc)
+        .addTo(this.map),
     );
   }
 
@@ -312,6 +329,20 @@ function createPin(label: string): HTMLElement {
   name.textContent = label;
   pin.append(name, document.createElement("i"));
   return pin;
+}
+
+function createIncidentBoard({ id, type }: Incident): HTMLElement {
+  const board = document.createElement("div");
+  board.className = "incident-board";
+  board.dataset.incident = id;
+  board.title = `${id}, ${INCIDENT_WORDS[type] ?? type}`;
+  board.textContent = "!";
+  return board;
+}
+
+/** The ID of the incident whose board was pressed, or null. */
+function boardIncidentId(target: EventTarget | null): string | null {
+  return (target instanceof Element && target.closest<HTMLElement>(".incident-board")?.dataset.incident) || null;
 }
 
 function drawMarker(parts: ShapePart[]): ImageData {
