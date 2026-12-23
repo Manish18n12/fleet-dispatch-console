@@ -176,6 +176,13 @@ class SimDriver:
         self.phase = Phase.TO_DROPOFF
         return self._start_leg(self.job.dropoff_node)
 
+    def arrive_again(self) -> None:
+        """The backend did not hear that we arrived: stay here and report it once more on the next tick."""
+        if self.phase is Phase.AT_PICKUP:
+            self.phase = Phase.TO_PICKUP
+        elif self.phase is Phase.AT_DROPOFF:
+            self.phase = Phase.TO_DROPOFF
+
     def finish_job(self) -> None:
         self.job = None
         self.phase = Phase.IDLE

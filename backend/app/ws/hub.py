@@ -7,13 +7,13 @@ import asyncio
 import json
 import logging
 import time
-from collections.abc import Awaitable, Callable
 from typing import Any
 
 import asyncpg
 from fastapi import WebSocket
 from starlette.websockets import WebSocketDisconnect
 
+from app.background import repeat
 from app.errors import DB_ERRORS
 from app.services.views import DispatchState, read_dispatch_state, read_events_after, read_last_event_id
 
@@ -84,9 +84,9 @@ class DispatchHub:
         async with self._pool.acquire() as conn:
             self._last_event_id = await read_last_event_id(conn)
         self._tasks = [
-            asyncio.create_task(_repeat(LOCATIONS_EVERY_S, self.send_locations)),
-            asyncio.create_task(_repeat(EVENTS_EVERY_S, self.send_new_events)),
-            asyncio.create_task(_repeat(PING_EVERY_S, self.send_ping)),
+            asyncio.create_task(repeat(LOCATIONS_EVERY_S, self.send_locations)),
+            asyncio.create_task(repeat(EVENTS_EVERY_S, self.send_new_events)),
+            asyncio.create_task(repeat(PING_EVERY_S, self.send_ping)),
         ]
 
     async def stop(self) -> None:
@@ -154,16 +154,6 @@ class DispatchHub:
 
     async def send_ping(self) -> None:
         self.broadcast([{"type": "ping"}])
-
-
-async def _repeat(every_s: float, job: Callable[[], Awaitable[None]]) -> None:
-    """Run job again and again. One failure is logged and must never stop the live feed."""
-    while True:
-        await asyncio.sleep(every_s)
-        try:
-            await job()
-        except Exception:
-            log.exception("Live feed job %s failed; trying again", getattr(job, "__name__", job))
 
 
 async def _stop_jobs(jobs: list[asyncio.Task[Any]]) -> None:

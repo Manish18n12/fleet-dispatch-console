@@ -1,7 +1,13 @@
 """Order flow, distance_m, lockstep and pausing, all against the dry-run stand-in backend."""
 import asyncio
+import io
 
+import pytest
 from conftest import gps_batches, lines, make_scenario, new_sim, run_dry
+
+from sim.backend import BackendError, BackendUnavailable
+from sim.dryrun import DryRunBackend
+from sim.engine import Simulation
 
 
 def two_node_scenario(net, **overrides):
@@ -119,3 +125,41 @@ def test_a_shift_run_by_people_lasts_its_full_length_even_when_no_order_is_open(
     sim, _ = new_sim(net, make_scenario(orders=[order], dispatch="none", duration_min=5))
     sim.orders[0].status = "failed"
     assert asyncio.run(sim.run())["ticks"] == sim.total_ticks
+
+
+def test_keep_running_goes_on_after_the_last_order_and_the_planned_end(net):
+    order = {"ref": "x", "at_min": 0, "pickup": {"lat": 13.05, "lng": 80.25}, "dropoff": {"lat": 13.06, "lng": 80.25}, "deadline_min": 60}
+    scenario = make_scenario(orders=[order], dispatch="rule", duration_min=1, noise={})
+    out = io.StringIO()
+    sim = Simulation(scenario, net, DryRunBackend(net, out), pace=False, keep_running=True)
+
+    async def run_past_the_end():
+        task = asyncio.create_task(sim.run())
+        async with asyncio.timeout(20):
+            while len(gps_batches(lines(out))) < 10 * sim.total_ticks or sim.orders[0].status != "delivered":
+                await asyncio.sleep(0.05)
+        assert not task.done()
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
+
+    asyncio.run(run_past_the_end())
+    last = gps_batches(lines(out))[-1]
+    assert len(last["points"]) == 6  # every driver still drives
+
+
+@pytest.mark.parametrize("action", ["pickup", "deliver"])
+@pytest.mark.parametrize("problem", [BackendUnavailable("gone"), BackendError(503, "database_unavailable", "")])
+def test_an_arrival_the_backend_did_not_hear_is_reported_again(net, action, problem):
+    scenario, _ = two_node_scenario(net, lockstep=False)
+    sim, out = new_sim(net, scenario)
+    real, failures = sim.backend.order_action, []
+
+    async def lose_the_first_two(order_id, name, body):
+        if name == action and len(failures) < 2:
+            failures.append(name)
+            raise problem
+        return await real(order_id, name, body)
+
+    sim.backend.order_action = lose_the_first_two
+    summary = asyncio.run(sim.run())
+    assert len(failures) == 2 and summary["orders_delivered"] == 1

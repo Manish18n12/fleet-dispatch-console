@@ -278,3 +278,57 @@ async def test_a_burst_of_events_does_not_close_a_healthy_page(pool: asyncpg.Poo
     assert page.closed_with is None
     page.leave.set()
     await serving
+
+
+def new_order(client: TestClient) -> str:
+    body = {"pickup": {"lat": 13.0604, "lng": 80.2496}, "dropoff": {"lat": 13.0418, "lng": 80.2341},
+            "deadline": "2026-12-23T10:00:00+05:30"}
+    return client.post("/api/orders", json=body).json()["id"]
+
+
+def assign(client: TestClient, order_id: str) -> int:
+    return client.post(f"/api/orders/{order_id}/assign", json={"driver_id": "D0001", "source": "manual"}).status_code
+
+
+def test_the_simulator_hears_about_an_offer_and_its_end(fleet: TestClient, test_db_url: str) -> None:
+    with fleet.websocket_connect("/ws/ingest") as sim:
+        sim.send_json(gps())
+        sim.send_text("done?")
+        sim.receive_json()  # the driver is online by now
+        order_id = new_order(fleet)
+        assert assign(fleet, order_id) == 200
+        offer = sim.receive_json()
+        assert (offer["type"], offer["order_id"], offer["driver_id"]) == ("offer", order_id, "D0001")
+        assert offer["pickup"] == {"lat": 13.0604, "lng": 80.2496} and offer["expires_at"]
+        run_sql(test_db_url, "UPDATE assignments SET expires_at = now()")
+        closed = sim.receive_json()
+        assert closed == {"type": "offer_closed", "order_id": order_id, "driver_id": "D0001", "result": "expired"}
+
+
+def test_an_old_simulator_gets_no_offers_of_the_new_run(fleet: TestClient) -> None:
+    with fleet.websocket_connect("/ws/ingest") as old_sim:
+        old_sim.send_text("done?")
+        old_sim.receive_json()
+        fleet.post("/api/admin/reset", json=RESET)
+        with fleet.websocket_connect("/ws/ingest") as sim:
+            sim.send_json(gps())
+            sim.send_text("done?")
+            sim.receive_json()
+            assert assign(fleet, new_order(fleet)) == 200
+            assert sim.receive_json()["type"] == "offer"
+        old_sim.send_json(gps())
+        with pytest.raises(WebSocketDisconnect):  # the first thing it hears is that its run is over
+            old_sim.receive_json()
+
+
+def test_order_events_reach_the_page_and_positions_carry_no_status(fleet: TestClient) -> None:
+    """A status in `locations` could be older than the event before it and show the driver as free again."""
+    with fleet.websocket_connect("/ws/dispatch") as page, fleet.websocket_connect("/ws/ingest") as sim:
+        read_until(page, "snapshot")
+        sim.send_json(gps())
+        assert not {"status", "controller"} & read_until(page, "locations")["drivers"][0].keys()
+        order_id = new_order(fleet)
+        assert assign(fleet, order_id) == 200
+        created, assigned = read_until(page, "event"), read_until(page, "event")
+        assert (created["event_type"], assigned["event_type"]) == ("order.created", "order.assigned")
+        assert (assigned["payload"]["id"], assigned["payload"]["driver_id"]) == (order_id, "D0001")

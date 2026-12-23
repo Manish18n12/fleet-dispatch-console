@@ -8,7 +8,7 @@ from typing import Annotated, Any, Literal
 import asyncpg
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, ValidationError
 
-from app.services.views import DRIVERS_SQL, ONLINE_SQL, ORDERS_SQL, driver_json, order_json
+from app.services.views import AT_RISK_SQL, DRIVERS_SQL, ONLINE_SQL, driver_json, read_order
 from app.timeutil import iso
 
 MAX_ROWS = 25  # keeps one tool result far below Groq's free limit of 8,000 tokens a minute
@@ -29,8 +29,8 @@ WITH placed AS (
          count(*) FILTER (WHERE status = 'assigned') AS assigned,
          count(*) FILTER (WHERE status = 'picked_up') AS picked_up,
          count(*) FILTER (WHERE status = 'delivered') AS delivered,
-         count(*) FILTER (WHERE status IN ('created', 'assigned', 'picked_up') AND eta > deadline) AS at_risk
-    FROM orders GROUP BY zone_id
+         count(*) FILTER (WHERE {AT_RISK_SQL}) AS at_risk
+    FROM orders o GROUP BY zone_id
 )
 SELECT z.id, z.name, d.free, d.offered, d.busy, d.offline,
        o.created, o.assigned, o.picked_up, o.delivered, o.at_risk
@@ -45,12 +45,12 @@ SELECT *, count(*) OVER () AS total FROM ({DRIVERS_SQL}) AS driver
  ORDER BY id LIMIT $3
 """
 
-AT_RISK_SQL = """
-SELECT id, driver_id, zone_id, eta, deadline, count(*) OVER () AS total,
-       round(extract(epoch FROM eta - deadline) / 60, 1)::float8 AS late_by_min
-  FROM orders
- WHERE status IN ('created', 'assigned', 'picked_up') AND eta > deadline AND ($1::text IS NULL OR zone_id = $1)
- ORDER BY eta - deadline DESC, id LIMIT $2
+ORDERS_AT_RISK_SQL = f"""
+SELECT o.id, o.driver_id, o.zone_id, o.eta, o.deadline, count(*) OVER () AS total,
+       round(extract(epoch FROM GREATEST(o.eta, c.sim_now) - o.deadline) / 60, 1)::float8 AS late_by_min
+  FROM orders o, sim_clock c
+ WHERE c.id = 1 AND {AT_RISK_SQL} AND ($1::text IS NULL OR o.zone_id = $1)
+ ORDER BY late_by_min DESC, o.id LIMIT $2
 """
 
 # raw_text and location_text are left out on purpose: people wrote them, so they could carry instructions.
@@ -113,7 +113,7 @@ async def _drivers_in_zone(conn: asyncpg.Connection, args: DriversInZoneArgs) ->
 
 
 async def _orders_at_risk(conn: asyncpg.Connection, args: ZoneArgs) -> dict[str, Any]:
-    rows = await conn.fetch(AT_RISK_SQL, args.zone_id, MAX_ROWS)
+    rows = await conn.fetch(ORDERS_AT_RISK_SQL, args.zone_id, MAX_ROWS)
     orders = [
         {
             "order_id": row["id"], "driver_id": row["driver_id"], "zone_id": row["zone_id"],
@@ -128,7 +128,7 @@ async def _driver_details(conn: asyncpg.Connection, args: DriverArgs) -> dict[st
     row = await conn.fetchrow(f"SELECT * FROM ({DRIVERS_SQL}) AS driver WHERE id = $1", args.driver_id)
     if row is None:
         return _not_found()
-    order = await _find_order(conn, row["current_order_id"]) if row["current_order_id"] else None
+    order = await read_order(conn, row["current_order_id"]) if row["current_order_id"] else None
     incidents = [
         {
             "id": i["id"], "type": i["type"],
@@ -140,16 +140,11 @@ async def _driver_details(conn: asyncpg.Connection, args: DriverArgs) -> dict[st
 
 
 async def _order_details(conn: asyncpg.Connection, args: OrderArgs) -> dict[str, Any]:
-    return await _find_order(conn, args.order_id) or _not_found()
+    return await read_order(conn, args.order_id) or _not_found()
 
 
 async def _list_zones(conn: asyncpg.Connection, _: NoArgs) -> list[dict[str, Any]]:
     return [dict(row) for row in await conn.fetch("SELECT id, name FROM zones ORDER BY id")]
-
-
-async def _find_order(conn: asyncpg.Connection, order_id: str) -> dict[str, Any] | None:
-    row = await conn.fetchrow(f"SELECT * FROM ({ORDERS_SQL}) AS o WHERE id = $1", order_id)
-    return order_json(row) if row else None
 
 
 def _driver(row: asyncpg.Record) -> dict[str, Any]:

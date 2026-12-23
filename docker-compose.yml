@@ -37,8 +37,8 @@ services:
       timeout: 4s
       retries: 20
 
-  # A normal shift that starts by itself and lasts one simulated day (144 real minutes at 10x). When it ends, the data
-  # stays; `docker compose restart simulator` clears it and starts a new shift. Starting another run stops this one.
+  # A normal shift that starts by itself and never ends: after the last scenario order, drivers keep driving.
+  # `docker compose restart simulator` clears the data and starts a new shift. Starting another run stops this one.
   simulator:
     build: ./simulator
     command:
@@ -46,7 +46,7 @@ services:
       - --backend=http://backend:8000
       - --drivers=${SIM_DRIVERS:-50}
       - --speed=${SIM_SPEED:-10}
-      - --duration-min=1440
+      - --keep-running
     restart: on-failure
     depends_on:
       backend:

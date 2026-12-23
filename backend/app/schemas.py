@@ -1,4 +1,4 @@
-"""Pydantic models for untrusted input: the reset call (CONTRACTS.md section 2) and /ws/ingest (section 4.1)."""
+"""Pydantic models for untrusted input: REST bodies (CONTRACTS.md section 2) and /ws/ingest (section 4.1)."""
 
 from datetime import datetime, timezone
 from typing import Annotated, Any, Literal
@@ -36,6 +36,34 @@ class ResetRequest(BaseModel):
         if len({d.id for d in drivers}) != len(drivers):
             raise ValueError("every driver id must be different")
         return drivers
+
+
+class LatLng(BaseModel):
+    lat: Lat
+    lng: Lng
+
+
+class OrderCreate(BaseModel):
+    pickup: LatLng
+    dropoff: LatLng
+    deadline: SimTime
+    scenario_ref: str | None = Field(default=None, min_length=1, max_length=100, pattern=r"^[\w.-]+$")
+
+
+class AssignRequest(BaseModel):
+    driver_id: DriverId
+    source: Literal["manual", "ai", "rule"]
+
+
+class DriverStep(BaseModel):
+    """Accept, reject or pickup."""
+
+    driver_id: DriverId
+    sim_ts: SimTime
+
+
+class DeliverRequest(DriverStep):
+    distance_m: float = Field(ge=0, le=1_000_000, allow_inf_nan=False)
 
 
 class ClockMessage(BaseModel):

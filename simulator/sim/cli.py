@@ -24,6 +24,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--seed", type=int, help="seed for every random choice")
     p.add_argument("--dispatch", choices=DISPATCH_MODES, help="who assigns scenario orders")
     p.add_argument("--duration-min", type=float, help="sim minutes to run")
+    p.add_argument("--keep-running", action="store_true", help="never end: after the last order, drivers drive on until stopped")
     p.add_argument("--backend", default=os.environ.get("BACKEND_URL", "http://localhost:8000"))
     p.add_argument("--dry-run", action="store_true", help="no network: print the messages as JSON lines")
     p.add_argument("--out", type=Path, help="with --dry-run: write the lines to this file instead of stdout")
@@ -47,11 +48,13 @@ async def run(args: argparse.Namespace) -> dict:
     log(f"Loading road graph {graph_path()} ...")
     net = RoadNetwork.load()
     sink = open(args.out, "w", encoding="utf-8", newline="\n") if args.dry_run and args.out else nullcontext(sys.stdout)
+    if args.keep_running and args.dry_run:
+        raise ScenarioError("--keep-running needs a real backend: a dry run that never ends would fill the disk")
     with sink as out:
         backend: Backend = DryRunBackend(net, out) if args.dry_run else HttpBackend(args.backend)
-        sim = Simulation(scenario, net, backend, pace=not args.dry_run)
+        sim = Simulation(scenario, net, backend, pace=not args.dry_run, keep_running=args.keep_running)
         log(f"Scenario {scenario.name}: {scenario.driver_count} drivers, speed {scenario.speed:g}x, seed {scenario.seed}, "
-            f"dispatch {scenario.dispatch}{', lockstep' if scenario.lockstep else ''}, {sim.total_ticks} ticks")
+            f"dispatch {scenario.dispatch}{', lockstep' if scenario.lockstep else ''}, {'until stopped' if args.keep_running else f'{sim.total_ticks} ticks'}")
         return await sim.run()
 
 

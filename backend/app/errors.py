@@ -14,6 +14,15 @@ log = logging.getLogger(__name__)
 DB_ERRORS = (OSError, asyncpg.PostgresError, asyncpg.InterfaceError)
 
 
+class Refused(Exception):
+    """The request can't be done, for a reason the caller should read. Becomes the HTTP answer."""
+
+    def __init__(self, status: int, code: str, message: str) -> None:
+        super().__init__(message)
+        self.status = status
+        self.code = code
+
+
 def error_response(status: int, code: str, message: str) -> JSONResponse:
     return JSONResponse(status_code=status, content={"error": {"code": code, "message": message}})
 
@@ -33,6 +42,10 @@ async def _on_http_error(_: Request, exc: HTTPException) -> JSONResponse:
     return error_response(exc.status_code, "http_error", str(exc.detail))
 
 
+async def _on_refused(_: Request, exc: Refused) -> JSONResponse:
+    return error_response(exc.status, exc.code, str(exc))
+
+
 async def _on_db_error(request: Request, exc: Exception) -> JSONResponse:
     log.error("Database error on %s %s: %r", request.method, request.url.path, exc)
     return error_response(503, "database_unavailable", "The database is not answering. Try again in a moment.")
@@ -41,5 +54,6 @@ async def _on_db_error(request: Request, exc: Exception) -> JSONResponse:
 def add_error_handlers(app: FastAPI) -> None:
     app.add_exception_handler(RequestValidationError, _on_invalid_request)
     app.add_exception_handler(HTTPException, _on_http_error)
+    app.add_exception_handler(Refused, _on_refused)
     for db_error in DB_ERRORS:
         app.add_exception_handler(db_error, _on_db_error)
