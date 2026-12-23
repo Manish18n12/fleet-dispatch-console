@@ -2,6 +2,8 @@
 
 Delivery drivers in Chennai send their position every second. Dispatchers watch them on a live map and give them orders. AI helps: it answers questions about the live data, suggests drivers, and turns a driver's voice note into an incident.
 
+![The dispatcher page with 50 drivers in Chennai](docs/screenshots/final/1-live-map.png)
+
 | Page | Address |
 |---|---|
 | Dispatcher | http://localhost:5173 |
@@ -63,6 +65,8 @@ Start the stack first. The simulated clock runs 10 times faster than real time.
 | Copilot | "Copilot", then ask "Which drivers in North Zone will miss their deadline?" Ask about D0999, who does not exist, to see that it does not invent an answer. |
 | Driver offline | On the driver page during an order: DevTools (F12) → Network → "Offline". The vehicle keeps driving and the page counts what is waiting. Press "Picked up". Set it back to "No throttling": everything is sent in order. |
 | Dispatcher reconnect | Set a dispatcher page to "Offline", create an order in a second window, go online again. The order appears. |
+
+Pictures of the running app are in [`docs/screenshots/final/`](docs/screenshots/final/): [order offered to a driver](docs/screenshots/final/3-order-offer.png), [two dispatchers, one driver](docs/screenshots/final/4-two-dispatchers.png), [copilot](docs/screenshots/final/5-copilot.png), [suggestions](docs/screenshots/final/6-suggestions.png), [incident](docs/screenshots/final/6-incident.png), [driver offline](docs/screenshots/final/7-driver-offline.png).
 
 ## Simulator commands
 
