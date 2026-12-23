@@ -9,9 +9,14 @@ import asyncpg
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
+from app.api import admin, zones
 from app.db.migrate import apply_migrations
 from app.db.pool import create_pool
-from app.db.seed import IST, seed_if_empty
+from app.db.seed import seed_if_empty
+from app.errors import add_error_handlers
+from app.timeutil import iso
+from app.ws import dispatch, ingest
+from app.ws.hub import DispatchHub
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 log = logging.getLogger("app")
@@ -24,12 +29,18 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         applied = await apply_migrations(conn)
         seeded = await seed_if_empty(conn)
     log.info("Migrations applied: %s. Seeded: %s", applied or "none", seeded)
-    app.state.pool = pool
+    hub = DispatchHub(pool)
+    await hub.start()
+    app.state.pool, app.state.hub = pool, hub
     yield
+    await hub.stop()
     await pool.close()
 
 
 app = FastAPI(title="Fleet Dispatch Console", lifespan=lifespan)
+add_error_handlers(app)
+for module in (zones, admin, ingest, dispatch):
+    app.include_router(module.router)
 
 
 @app.get("/health")
@@ -41,6 +52,4 @@ async def health(request: Request) -> JSONResponse:
     except (OSError, asyncpg.PostgresError) as exc:
         log.warning("Health check could not read the database: %s", exc)
         return JSONResponse(status_code=503, content={"ok": False, "db": False, "sim_now": None})
-    return JSONResponse(
-        content={"ok": True, "db": True, "sim_now": sim_now.astimezone(IST).isoformat() if sim_now else None}
-    )
+    return JSONResponse(content={"ok": True, "db": True, "sim_now": iso(sim_now)})

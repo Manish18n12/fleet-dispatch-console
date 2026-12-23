@@ -64,3 +64,55 @@ Key technical choices, what else we considered, and what we gave up. Newest at t
 - **Chosen:** `simulator/data/road_speeds.json`, read by the simulator and (through the same read-only mount) the backend.
 - **Considered:** a speed table in the simulator code and a copy in the backend code.
 - **Trade-off:** one small file to load at start. In return ETAs and real (simulated) arrival times can't drift apart because someone changed one copy.
+
+## Live map libraries (23 Dec)
+
+| Choice | Why | Considered instead |
+|---|---|---|
+| `maplibre-gl` | Draws the map, zones and moving drivers on the GPU, no API key. | Leaflet (slower with many moving markers) |
+| `idb` | Tiny promise wrapper for IndexedDB, used by the driver page's offline queue. | raw IndexedDB (callback code), localStorage (blocks the page, no transactions) |
+| `httpx` in the backend | Calls Groq and Gemini over plain HTTP with one timeout and retry policy. | two vendor SDKs |
+| `vitest`, `jsdom`, `@testing-library/react`, `user-event`, `fake-indexeddb`, `ws` (dev only) | Web tests; `ws` runs a fake backend that follows CONTRACTS.md. | Jest (needs extra setup with Vite) |
+| `@playwright/test` (dev only) | Real-browser checks of the map, using the installed Chrome. | checking only by hand |
+| `web/src/contract.ts` | One set of TypeScript types for both pages, so they can't drift apart. | each page writing its own types |
+| Backend DB tests create a throwaway database | Tests never touch the live demo data and can run while the simulator runs. | testing on the live database |
+
+## AI services (23 Dec; tested with fake replies only, not wired to the API yet)
+
+| Choice | Why | Considered instead |
+|---|---|---|
+| Groq `openai/gpt-oss-120b`, then Gemini `gemini-3.5-flash-lite` (names checked in both vendors' docs, 23 Dec) | Both free and both accept the same OpenAI-style JSON, so one small client covers them. Names can be changed in `.env`. | Groq's Llama models (shut down in August 2026 according to Groq) |
+| Replies cached as small files when `LLM_CACHE_DIR` is set | A rerun gives the same answers and costs no quota, also after a restart. | a Redis container; memory only |
+| The ID check rewrites loose forms ("driver 8" to `D0008`) and then checks them | Otherwise an invented driver could slip past a strict pattern. | checking only the exact pattern |
+| Every other number, time and name in an answer must also come from the tool results | "D0007 and 44 are free" got past an ID-only check (found in review). Some true answers are refused too: one retry, then rejected. **Not caught:** a true number on the wrong thing ("9 free" when 9 are busy), a wrong conclusion ("nobody is late"), lower-case invented names. | a longer list of ID patterns |
+| Text written by people never goes to the copilot LLM | A voice note could contain instructions aimed at the model. | trusting the prompt to ignore them |
+
+## Live map (23 Dec)
+
+### 8. Save first, then broadcast
+- **Chosen:** one transaction per GPS batch (check, update `drivers`, add `location_history`), then the points go to the pages in one group every 250 ms.
+- **Considered:** broadcast first and save in the background.
+- **Trade-off:** a slow database makes the map late. In return the map never shows a position the database lost, and the checks always use the true last position. With 50 drivers p95 is 309 ms. The scale test will show when this stops being enough.
+
+### 9. What "latency" means here
+- **Chosen:** time from the simulator writing the message to the browser receiving it, for every point (`docs/results/latency.json`). The dot starts moving at once and slides for 1.25 s, so it is fully at the new place about 1.6 s after sending at p95, inside the 2 s target.
+- **Considered:** jumping to each new point, which looks bad; or reporting only server time, which hides part of the delay.
+- **Trade-off:** smoothness costs up to 1.25 s of position lag. If the server falls more than one update behind, an older point is replaced by a newer one and never counted, so the scale test must also compare the number of samples with drivers × seconds.
+
+### 10. The newest simulator run wins (`run_id`)
+- **Chosen:** every reset creates a run ID. Messages from an older run are refused and that simulator stops by itself.
+- **Considered:** telling people to stop the first simulator by hand.
+- **Trade-off:** one more column and one more check per message. In return, forgetting one command can't silently mix two runs and spoil a measured result. The compose shift lasts one simulated day and then stops without clearing anything.
+
+### 11. New events are read from the table four times a second
+- **Chosen:** the live feed reads `events` after the last number it sent.
+- **Considered:** each request handing its event straight to the open pages; Postgres `LISTEN/NOTIFY`.
+- **Trade-off:** an event can be 250 ms late and there is one tiny query every 250 ms. In return only committed events are sent, always in order, and code that writes an event can't forget to send it.
+
+### 12. Zones are four strips over the whole road area
+- **Chosen:** North, Central, South and OMR each run across the full width of the road graph and share their borders. A test checks every road point.
+- **Considered:** the earlier smaller boxes (drivers on western roads were in no zone); real district borders.
+- **Trade-off:** the strips are simple, not true districts: the OMR strip also holds roads west of the real OMR. In return every driver and order always belongs to exactly one zone.
+
+### 13. Known limits
+- `/api/admin/reset` and `/ws/ingest` have no login. That is fine on a laptop, not on the internet.

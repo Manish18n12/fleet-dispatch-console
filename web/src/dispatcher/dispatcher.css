@@ -1,0 +1,196 @@
+.dispatcher {
+  --ink: #17242b;
+  --muted: #56666f;
+  --line: #d5dcdf;
+  --surface: #ffffff;
+  --alert: #b3261e;
+  position: fixed;
+  inset: 0;
+  display: grid;
+  grid-template: 52px minmax(0, 1fr) / 264px minmax(0, 1fr);
+  color: var(--ink);
+  background: var(--surface);
+  font: 14px/1.45 "Segoe UI", system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+.dispatcher :is(h1, h2, p, ul, dl, dd) {
+  margin: 0;
+  padding: 0;
+}
+
+.dispatcher header {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 32px;
+  padding: 0 20px;
+  color: #ffffff;
+  background: var(--ink);
+}
+.dispatcher h1 {
+  font-size: 16px;
+  font-weight: 600;
+}
+.dispatcher .clock {
+  margin-left: auto;
+  color: #c3cfd4;
+}
+.dispatcher .clock time {
+  margin: 0 6px;
+  color: #ffffff;
+  font-size: 18px;
+  font-weight: 600;
+}
+.dispatcher .clock span {
+  display: inline-block;
+  min-width: 72px;
+  margin-left: 14px;
+}
+.dispatcher .connection {
+  min-width: 116px;
+  font-weight: 600;
+}
+.dispatcher .connection::before {
+  content: "";
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  margin-right: 8px;
+  border-radius: 50%;
+  background: #f2b84b;
+}
+.dispatcher .connection.live::before {
+  background: #4fd1a5;
+}
+
+.dispatcher aside {
+  overflow-y: auto;
+  border-right: 1px solid var(--line);
+}
+.dispatcher aside section {
+  padding: 18px 20px;
+  border-bottom: 1px solid var(--line);
+}
+.dispatcher h2 {
+  margin-bottom: 6px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.dispatcher .hint {
+  color: var(--muted);
+  font-size: 13px;
+}
+.dispatcher .figure {
+  font-size: 30px;
+  font-weight: 600;
+  line-height: 1.2;
+}
+.dispatcher .figure small {
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 400;
+}
+.dispatcher .legend {
+  margin: 10px 0;
+  list-style: none;
+}
+.dispatcher .legend li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 0;
+}
+.dispatcher .legend b {
+  margin-left: auto;
+  font-weight: 600;
+}
+.dispatcher .legend i {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+}
+.dispatcher .offline-dots {
+  display: flex;
+}
+.dispatcher .offline-dots i + i {
+  margin-left: -5px;
+}
+.dispatcher .latency {
+  display: flex;
+  gap: 28px;
+  margin-bottom: 6px;
+}
+.dispatcher .latency dt {
+  color: var(--muted);
+}
+.dispatcher .latency dd {
+  font-size: 22px;
+  font-weight: 600;
+  line-height: 1.25;
+}
+.dispatcher .latency .over-target,
+.dispatcher aside [role="alert"] p {
+  color: var(--alert);
+}
+.dispatcher aside [role="alert"] button {
+  margin-top: 8px;
+}
+
+.dispatcher main {
+  position: relative;
+  overflow: hidden;
+  background: #eceeed;
+}
+.dispatcher .map-canvas {
+  width: 100%;
+  height: 100%;
+}
+.dispatcher .map-message {
+  position: absolute;
+  inset: 40% 0 auto;
+  text-align: center;
+}
+.dispatcher .notice {
+  position: absolute;
+  left: 14px;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  max-width: 300px;
+  padding: 9px 14px;
+  border: 1px solid var(--line);
+  border-left: 4px solid #e08600;
+  border-radius: 4px;
+  background: var(--surface);
+}
+.dispatcher .notice-top {
+  top: 14px;
+}
+.dispatcher .notice-bottom {
+  bottom: 40px;
+}
+.dispatcher .notice button,
+.dispatcher aside button {
+  padding: 5px 12px;
+  border: 1px solid var(--ink);
+  border-radius: 4px;
+  color: var(--ink);
+  background: var(--surface);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.dispatcher .notice button:focus-visible,
+.dispatcher aside button:focus-visible {
+  outline: 3px solid #2f5bd8;
+  outline-offset: 2px;
+}
+.dispatcher .zone-label {
+  padding: 0 6px;
+  font: 600 13px/1.2 "Segoe UI", system-ui, sans-serif;
+  text-shadow: 0 0 3px #ffffff, 0 0 3px #ffffff, 0 0 3px #ffffff;
+  pointer-events: none;
+}

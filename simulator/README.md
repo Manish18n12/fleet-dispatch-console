@@ -34,6 +34,10 @@ python -m sim --scenario scenarios/compare_40_orders.json --dry-run --out run.js
 
 If the backend is not reachable the simulator prints a clear message and retries every 3 s.
 
+**With docker compose:** `docker compose up` already runs a normal shift. Only one simulator can run at a time:
+starting another one resets the data, and the older one stops by itself. To get the normal shift back:
+`docker compose restart simulator`.
+
 ## Setup and tests
 
 ```bash
@@ -75,11 +79,12 @@ Docker: `docker build -t sim simulator` then `docker run --rm sim --scenario sce
 - **Human takeover.** `control: human` stops GPS for that driver and drops the simulator's own offer or
   job (the tab owns them now). `control: sim` puts the driver on the road at the given `loc` and it
   carries on as an idle driver.
-- **Ends** at `duration_min`, or earlier when every scenario order has been delivered.
+- **Ends** at `duration_min`, or earlier when every scenario order is finished and the
+  simulator dispatches (`rule` or `ai`). With `dispatch: none` people are working, so the shift goes on.
 
 ## Scenario file extras
 
 `drivers` may be `{"count": N, "start": "random_on_graph"}` (spread over the four zones in turn) or a
 list of `{id, lat, lng}` (also accepted as the value of `start`). Zone rectangles used for spreading:
-Z-NORTH lat 13.08-13.15 lng 80.22-80.30; Z-CENTRAL 13.03-13.08, 80.20-80.29; Z-SOUTH 12.97-13.03,
-80.19-80.27; Z-OMR 12.90-12.97, 80.22-80.26.
+Z-NORTH lat 13.08-13.155; Z-CENTRAL 13.03-13.08; Z-SOUTH 12.97-13.03; Z-OMR 12.895-12.97; all lng 80.185-80.305.
+Together they cover every road in the graph.

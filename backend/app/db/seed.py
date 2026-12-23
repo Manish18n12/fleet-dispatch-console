@@ -6,13 +6,14 @@ through /api/admin/reset when a run starts (CONTRACTS.md section 2).
 
 import random
 from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
+from datetime import datetime
 
 import asyncpg
 
+from app.timeutil import IST
+
 SEED = 42
 DRIVER_COUNT = 50
-IST = timezone(timedelta(hours=5, minutes=30))
 SIM_START = datetime(2026, 12, 23, 9, 0, tzinfo=IST)
 
 
@@ -26,12 +27,13 @@ class Zone:
     east: float
 
 
-# Simple rectangles over Chennai. The simulator spreads drivers and orders over the same boxes.
+# Four strips across the whole road graph, plus about 500 m around it for GPS error. They share their full borders,
+# so there is no gap and no overlap. The simulator has the same list (simulator/sim/scenario.py).
 ZONES = [
-    Zone("Z-NORTH", "North Zone", 13.08, 13.15, 80.22, 80.30),
-    Zone("Z-CENTRAL", "Central Zone", 13.03, 13.08, 80.20, 80.29),
-    Zone("Z-SOUTH", "South Zone", 12.97, 13.03, 80.19, 80.27),
-    Zone("Z-OMR", "OMR Zone", 12.90, 12.97, 80.22, 80.26),
+    Zone("Z-NORTH", "North Zone", 13.08, 13.155, 80.185, 80.305),
+    Zone("Z-CENTRAL", "Central Zone", 13.03, 13.08, 80.185, 80.305),
+    Zone("Z-SOUTH", "South Zone", 12.97, 13.03, 80.185, 80.305),
+    Zone("Z-OMR", "OMR Zone", 12.895, 12.97, 80.185, 80.305),
 ]
 
 FIRST_NAMES = [
@@ -55,15 +57,19 @@ def driver_rows(count: int = DRIVER_COUNT, seed: int = SEED) -> list[tuple[str, 
 
 
 async def seed_if_empty(conn: asyncpg.Connection) -> bool:
-    """Insert zones, drivers and the sim clock on an empty database. Returns True if it seeded."""
+    """Insert drivers and the sim clock on an empty database. Returns True if it seeded.
+
+    Zones are written on every start, so a changed zone also reaches a database that already exists.
+    """
     async with conn.transaction():
-        if await conn.fetchval("SELECT count(*) FROM zones") > 0:
-            return False
         await conn.executemany(
             "INSERT INTO zones (id, name, polygon)"
-            " VALUES ($1, $2, ST_MakeEnvelope($3, $4, $5, $6, 4326)::geography)",
+            " VALUES ($1, $2, ST_MakeEnvelope($3, $4, $5, $6, 4326)::geography)"
+            " ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name, polygon = EXCLUDED.polygon",
             [(z.id, z.name, z.west, z.south, z.east, z.north) for z in ZONES],
         )
+        if await conn.fetchval("SELECT EXISTS (SELECT 1 FROM sim_clock)"):
+            return False
         await conn.executemany(
             "INSERT INTO drivers (id, name, last_loc, last_sim_ts)"
             " VALUES ($1, $2, ST_SetSRID(ST_MakePoint($4, $3), 4326)::geography, $5)",

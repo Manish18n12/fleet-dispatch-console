@@ -1,0 +1,98 @@
+/** The JSON shapes from CONTRACTS.md, shared by the dispatcher and driver pages. Change CONTRACTS.md first. */
+
+export interface LatLng {
+  lat: number;
+  lng: number;
+}
+
+/** GeoJSON: coordinates are [lng, lat]. */
+export interface LineString {
+  type: "LineString";
+  coordinates: [number, number][];
+}
+
+export interface ZoneCollection {
+  type: "FeatureCollection";
+  features: {
+    type: "Feature";
+    geometry: { type: "Polygon"; coordinates: [number, number][][] };
+    properties: { id: string; name: string };
+  }[];
+}
+
+export type DriverStatus = "free" | "offered" | "busy";
+export type Controller = "sim" | "human";
+export type OrderStatus = "created" | "assigned" | "picked_up" | "delivered" | "cancelled";
+
+export interface Driver {
+  id: string;
+  name: string;
+  status: DriverStatus;
+  controller: Controller;
+  online: boolean;
+  loc: LatLng | null;
+  sim_ts: string | null;
+  zone_id: string | null;
+  current_order_id: string | null;
+}
+
+export interface Order {
+  id: string;
+  status: OrderStatus;
+  pickup: LatLng;
+  dropoff: LatLng;
+  zone_id: string | null;
+  created_sim: string;
+  deadline: string;
+  driver_id: string | null;
+  eta: string | null;
+  delay_min: number;
+  at_risk: boolean;
+  picked_up_sim: string | null;
+  delivered_sim: string | null;
+  distance_m: number | null;
+  offer: { assignment_id: number; expires_at: string } | null;
+}
+
+export interface Incident {
+  id: string;
+  driver_id: string;
+  type: "traffic" | "accident" | "road_closed" | "vehicle_issue" | "weather" | "customer" | "other";
+  location_text: string | null;
+  loc: LatLng;
+  expected_delay_min: number;
+  raw_text: string;
+  source: "llm" | "rule";
+  sim_ts: string;
+}
+
+export interface ApiError {
+  error: { code: string; message: string };
+}
+
+/** CONTRACTS.md §4.2, one entry in a `locations` message. */
+export interface DriverLocation {
+  id: string;
+  lat: number;
+  lng: number;
+  sim_ts: string;
+  sent_at: number;
+  backlog: boolean;
+  status: DriverStatus;
+  controller: Controller;
+}
+
+export interface ClockState {
+  sim_now: string;
+  speed: number;
+  paused: boolean;
+}
+
+export type DispatchMessage =
+  | ({ type: "hello" } & ClockState)
+  | { type: "snapshot"; last_event_id: number; drivers: Driver[]; orders: Order[]; incidents: Incident[] }
+  | { type: "locations"; server_sent_at: number; drivers: DriverLocation[] }
+  | { type: "event"; event_id: number; event_type: string; sim_ts: string | null; payload: unknown }
+  | ({ type: "clock" } & ClockState)
+  | { type: "ping" }
+  | { type: "error"; code: string; message?: string };

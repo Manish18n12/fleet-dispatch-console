@@ -1,0 +1,253 @@
+/* Everything is under .driver, because the dispatcher page lives in the same app. */
+body:has(.driver) {
+  margin: 0;
+  background: #e9edeb;
+}
+
+.driver {
+  --ink: #101a16;
+  --soft: #46534d;
+  --line: #b9c4be;
+  --go: #0a6b3b;
+  --stop: #b3261e;
+  --warn: #ffc53d;
+  box-sizing: border-box;
+  max-width: 480px;
+  min-height: 100vh;
+  margin: 0 auto;
+  padding-bottom: 24px;
+  color: var(--ink);
+  font: 17px/1.4 system-ui, "Segoe UI", Roboto, sans-serif;
+}
+.driver *,
+.driver *::before {
+  box-sizing: border-box;
+}
+.driver h1,
+.driver h2,
+.driver p,
+.driver dl,
+.driver dd {
+  margin: 0;
+}
+
+/* The connection must stay visible while scrolling. */
+.driver header {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+}
+.driver h1 {
+  padding: 12px 16px;
+  background: var(--ink);
+  color: #fff;
+  font-size: 20px;
+  overflow-wrap: anywhere;
+}
+.driver h1 span {
+  font-weight: 400;
+  opacity: 0.8;
+}
+.driver .link {
+  padding: 8px 16px;
+  font-weight: 600;
+}
+.driver .link-on {
+  background: #d3ecdc;
+  color: #06451f;
+}
+.driver .link-busy {
+  background: #dce6f5;
+  color: #14305c;
+}
+.driver .link-off {
+  background: var(--warn);
+  color: #1f1600;
+}
+.driver .link-off strong {
+  display: block;
+  font-size: 19px;
+}
+.driver .link-off span {
+  font-size: 15px;
+  font-weight: 400;
+}
+
+.driver .notice {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+  margin: 12px 12px 0;
+  padding: 4px 4px 4px 14px;
+  border-radius: 10px;
+  background: #fff;
+  border: 2px solid var(--soft);
+}
+.driver .notice p {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.driver .notice-error {
+  border-color: var(--stop);
+  color: var(--stop);
+  font-weight: 600;
+}
+.driver .notice button {
+  min-width: 64px;
+  min-height: 48px;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+}
+
+.driver .card,
+.driver .release {
+  display: grid;
+  gap: 12px;
+  margin: 12px 12px 0;
+}
+.driver .card {
+  padding: 16px;
+  border-radius: 14px;
+  background: #fff;
+}
+.driver .card-offer {
+  outline: 4px solid var(--ink);
+  outline-offset: -4px;
+}
+.driver h2 {
+  font-size: 22px;
+  line-height: 1.2;
+}
+.driver .step,
+.driver .hint,
+.driver .count {
+  color: var(--soft);
+  font-size: 15px;
+}
+.driver .count {
+  margin-top: -8px;
+  text-align: right;
+}
+.driver .problem {
+  color: var(--stop);
+  font-weight: 600;
+}
+.driver > .paused,
+.driver > .problem {
+  margin: 12px 16px 0;
+}
+.driver .leg {
+  font-size: 19px;
+  font-weight: 600;
+}
+
+.driver .offer-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.driver .countdown {
+  font-size: 52px;
+  font-weight: 800;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+.driver .countdown small {
+  font-size: 22px;
+}
+.driver .bar {
+  height: 10px;
+  border-radius: 5px;
+  background: #d8dfdb;
+  overflow: hidden;
+}
+.driver .bar div {
+  height: 100%;
+  background: var(--ink);
+}
+
+.driver .facts {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 6px 14px;
+}
+.driver .facts dt {
+  color: var(--soft);
+}
+.driver .facts dd {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.driver .facts .late {
+  color: var(--stop);
+}
+
+.driver .choices {
+  display: grid;
+  grid-template-columns: 1fr 1.6fr;
+  gap: 12px;
+}
+.driver .btn {
+  min-height: 60px;
+  padding: 8px 16px;
+  border: 2px solid transparent;
+  border-radius: 12px;
+  font: inherit;
+  font-size: 20px;
+  font-weight: 700;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.driver .btn-wide {
+  width: 100%;
+}
+.driver .btn-go {
+  background: var(--go);
+  color: #fff;
+}
+.driver .btn-dark {
+  background: var(--ink);
+  color: #fff;
+}
+.driver .btn-reject {
+  background: #fff;
+  border-color: var(--stop);
+  color: var(--stop);
+}
+.driver .btn-plain {
+  background: #fff;
+  border-color: var(--soft);
+  color: var(--ink);
+}
+.driver .btn[aria-pressed="true"] {
+  background: var(--stop);
+  border-color: var(--stop);
+  color: #fff;
+}
+.driver .btn:disabled {
+  background: #dfe5e2;
+  border-color: transparent;
+  color: #57635d;
+  cursor: default;
+}
+.driver button:focus-visible,
+.driver textarea:focus-visible {
+  outline: 4px solid #1a5fd0;
+  outline-offset: 2px;
+}
+
+.driver textarea {
+  width: 100%;
+  padding: 12px;
+  border: 2px solid var(--line);
+  border-radius: 10px;
+  color: inherit;
+  font: inherit;
+  resize: vertical;
+}

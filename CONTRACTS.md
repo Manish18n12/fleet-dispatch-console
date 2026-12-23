@@ -26,6 +26,14 @@ Order of authority: `docs/brief.txt` > this file > `PLAN.md`.
 | REST errors | `{"error": {"code": "driver_not_free", "message": "Driver D0007 is not free."}}` with a matching HTTP status |
 | Untrusted input | Every REST body and WS message is checked with a Pydantic model. Bad input → 422 (REST) or `error` message (WS). SQL always uses parameters. |
 
+### Runs
+Every `/api/admin/reset` starts a new **run** with a new `run_id` (UUID). Order numbers and simulated time start again,
+so anything left over from an earlier run (a second simulator, a phone that was offline) must not be applied to this one:
+- **Simulator:** the reset answer has the `run_id`; it connects to `/ws/ingest?run_id=…`. When the run is not the
+  current one any more, the server closes the socket with code **`4002`** and that simulator stops. The newest run wins.
+  Without `run_id` (tests, tools) the connection belongs to the run that is current when it connects.
+- **Driver tab:** `hello` has the `run_id`. When it differs from the one saved on the device, the tab empties its queue.
+
 ### The simulated clock
 - The simulator owns the clock. It sends `clock` messages (§4.1); the server keeps the latest in `sim_clock` and sends it to every browser in `hello`.
 - Browsers move the clock forward on their own at `speed`× between updates.
@@ -48,6 +56,7 @@ CREATE TABLE sim_clock (
   paused      boolean     NOT NULL DEFAULT false,
   scenario    text,
   seed        integer,
+  run_id      uuid        NOT NULL DEFAULT gen_random_uuid(),  -- new on every reset (§0, "Runs")
   updated_at  timestamptz NOT NULL DEFAULT now()          -- real time
 );
 
@@ -189,7 +198,7 @@ Order `status` moves: `created → assigned → picked_up → delivered`.
 |---|---|---|---|---|
 | GET | `/health` (no prefix) | – | `{"ok": true, "db": true, "sim_now": "…"}` | 503 if DB down |
 | GET | `/api/zones` | – | GeoJSON FeatureCollection, `properties: {id, name}` | |
-| GET | `/api/zones/summary` | – | `[{zone_id, name, drivers: {free, offered, busy, offline}, orders: {created, assigned, picked_up, delivered, at_risk}}]` | |
+| GET | `/api/zones/summary` | – | `[{zone_id, name, drivers: {free, offered, busy, offline}, orders: {created, assigned, picked_up, delivered, at_risk}}]` (`free`, `offered`, `busy` count online drivers only, so nobody is counted twice) | |
 | GET | `/api/drivers` | – | `[Driver]` (§2.1) | |
 | GET | `/api/drivers/{id}` | – | `Driver` + `current_order: Order\|null` | 404 |
 | GET | `/api/drivers/{id}/trail?minutes=30` | – | `{"driver_id", "from_sim", "to_sim", "line": GeoJSON LineString}` (sim time window, low-accuracy points left out) | 404, 422 if minutes not 1–120 |
@@ -207,7 +216,7 @@ Order `status` moves: `created → assigned → picked_up → delivered`.
 | POST | `/api/incidents` | `{"driver_id", "text", "sim_ts"}` | `Incident` (201) + `affected_orders: [{order_id, old_eta, new_eta}]` (rules in §2.4) | 404, 422 (text 1–1000 chars) |
 | GET | `/api/incidents` | – | `[Incident]` | |
 | POST | `/api/copilot` | `{"question"}` (1–500 chars) | `CopilotAnswer` (§2.3) | 422 |
-| POST | `/api/admin/reset` | `{"scenario", "seed", "start", "speed", "drivers": [{id, name, lat, lng}]}` | `{"ok": true}` – clears orders, assignments, incidents, events and history; replaces drivers with the given list (all `free`, `controller = 'sim'`, `last_sim_ts` null, `last_seq` 0); sets `sim_clock` to `start`. **Every simulator run calls this first**, so old `sim_ts` values never block new points. Open dispatcher pages get a fresh `hello` + `snapshot`. | 422 |
+| POST | `/api/admin/reset` | `{"scenario", "seed", "start", "speed", "drivers": [{id, name, lat, lng}]}` | `{"ok": true, "run_id": "…"}` – clears orders, assignments, incidents, events and history; replaces drivers with the given list (all `free`, `controller = 'sim'`, `last_sim_ts` = `start`, `last_seen` null so offline, `last_seq` 0); sets `sim_clock` to `start`. **Every simulator run calls this first**, so old `sim_ts` values never block new points. Order and incident numbers start at 1 again (same run, same IDs); `event_id` keeps counting up, so a page never sees an old event number twice. Open dispatcher pages get a fresh `hello` + `snapshot`; open driver tabs get a fresh `hello` (§4.3). | 422 |
 
 The driver page and the simulator call the **same service functions** for accept/reject/pickup/deliver.
 The simulator uses REST; the driver tab uses its WebSocket queue (§4.3).
@@ -272,7 +281,8 @@ Each affected order gets `delay_min += expected_delay_min`, a new `eta`, and an 
 ```
 
 **Guardrail:** every ID matching the §0 regexes in `answer` must appear somewhere in this turn's tool
-results. If not, retry once with a note to the LLM; if it fails again, return `source: "rejected"` and
+results. Every other number must be part of a known ID or a value from the tool results (counts of returned rows
+included), and an answer about drivers or orders needs a tool that returned data about them. If not, retry once with a note to the LLM; if it fails again, return `source: "rejected"` and
 `answer: "I couldn't answer that from live data."`. The LLM never gets raw user text other than the question.
 
 Copilot tools (inputs are validated; outputs are plain JSON from SQL):
@@ -280,11 +290,13 @@ Copilot tools (inputs are validated; outputs are plain JSON from SQL):
 | Tool | Args | Returns |
 |---|---|---|
 | `zone_summary` | `zone_id?` | same as `/api/zones/summary` |
-| `drivers_in_zone` | `zone_id`, `status?` | `[Driver]` |
-| `orders_at_risk` | `zone_id?` | `[{order_id, driver_id, zone_id, eta, deadline, late_by_min}]` |
-| `driver_details` | `driver_id` | `Driver` + current order + last 3 incidents |
+| `drivers_in_zone` | `zone_id`, `status?` (`free`, `offered`, `busy`, `offline`) | `{total, shown, drivers: [{id, name, status, online, zone_id, current_order_id}]}` |
+| `orders_at_risk` | `zone_id?` (the zone the order is delivered to) | `{total, shown, orders: [{order_id, driver_id, zone_id, eta, deadline, late_by_min}]}` |
+| `driver_details` | `driver_id` | `Driver` + `current_order` + `last_incidents` (3, without the text people wrote) |
 | `order_details` | `order_id` | `Order` |
 | `list_zones` | – | `[{id, name}]` (lets the LLM map "North Zone" → `Z-NORTH`) |
+
+Lists hold at most 25 rows (`shown`) and always give the real `total`, because of the LLM's small token quota.
 
 ---
 
@@ -306,7 +318,7 @@ Anything else → rule fallback, labelled. All LLM calls use temperature 0 and a
 
 Every message is JSON with a `type` field. Unknown types get `{"type": "error", "code": "unknown_type"}`.
 
-### 4.1 `/ws/ingest`: simulator ↔ server
+### 4.1 `/ws/ingest?run_id=…`: simulator ↔ server
 
 Simulator → server:
 ```jsonc
@@ -326,6 +338,17 @@ Server → simulator:
 **Ingest checks:** a point is dropped if it implies > 150 m/s since the driver's last point (measured
 with `sim_ts`). A point with `accuracy_m > 50` is stored with `low_accuracy = true` but does not move
 `last_loc`. A point older than `last_sim_ts` goes to history only.
+- The first point after a reset is measured from the start position given in the reset, at the run's start time.
+- A time gap under 1 s counts as 1 s, so two points with the same `sim_ts` don't divide by zero.
+- A point that is not valid (missing field, latitude over 90, `NaN`) is refused on its own; the good points in the
+  same batch are kept. Refused points change nothing, not even `last_seen`.
+- A batch whose `sim_ts` is far ahead of the simulated clock (more than 60 s + 5 real seconds' worth) is refused:
+  one wrong date would otherwise make every later point look old.
+- Points for unknown drivers are refused. Refusals are reported as
+  `{"type": "error", "code": "bad_message"|"bad_points"|"sim_ts_in_future"|"unknown_type"|"server_error", "message": "…"}`
+  and the socket stays open.
+- `clock` with `paused: true` sent again while already paused keeps `sim_clock.updated_at`, because "online" (§0) is
+  measured from the moment the pause began.
 
 ### 4.2 `/ws/dispatch?last_event_id=N`: server → dispatcher
 
@@ -352,8 +375,14 @@ Then live:
   "drivers": [ {"id": "D0001", "lat": …, "lng": …, "sim_ts": "…", "sent_at": …, "backlog": false,
                 "status": "free", "controller": "sim"} ] }
 { "type": "event", "event_id": 813, "event_type": "order.assigned", "sim_ts": "…", "payload": {…} }
-{ "type": "clock", "sim_now": "…", "speed": 10, "paused": false }
+{ "type": "clock", "sim_now": "…", "speed": 10, "paused": false }   // each time the simulator sends one
+{ "type": "ping" }                                                 // every 5 s, also when no simulator runs
 ```
+`ping` lets the page notice a dead connection: 15 s with no message at all means reconnect. If no `clock` came for
+5 real seconds the page stops moving its simulated clock.
+After `/api/admin/reset` every open page gets a new `hello` and `snapshot` on the same socket. A `snapshot` always
+replaces everything the page holds, including its `last_event_id`, even when the new number is lower.
+A page that reads too slowly (100 unsent messages) is closed with code `1013`; it reconnects and gets a new snapshot.
 The page measures latency as `Date.now() - sent_at` per driver and shows p50/p95.
 Points with `backlog: true` (offline points synced later, §4.3) are **left out** of the latency numbers.
 The page keeps the highest `event_id` it has applied (from events and from `snapshot.last_event_id`)
@@ -364,14 +393,23 @@ the full new object).
 
 Tab → server, not queued:
 ```jsonc
-{ "type": "takeover" }     // controller → 'human'; simulator stops this driver
-{ "type": "release" }      // controller → 'sim'; simulator continues from last_loc
+{ "type": "takeover", "tab_id": "…" }   // controller → 'human'; simulator stops this driver. tab_id: a random UUID per page load
+{ "type": "release" }                   // controller → 'sim'; simulator continues from last_loc
 ```
+The server answers both with `control`. The tab stays in "releasing" until it hears `controller: "sim"` (in `control`
+or in a `hello`), and sends `release` again after a reconnect, so a lost message can't leave a driver with nobody driving.
 A dropped connection does **not** release the driver (that is the offline test). Only `release` does.
 
 **One active tab per driver.** When a new tab sends `takeover`, the server sends the old tab
 `{"type": "replaced", "message": "This driver was taken over in another tab."}` and closes it with
 code `4001`. The old tab shows that message and does **not** reconnect on its own.
+A tab that was offline can't get `replaced`. So `hello.active_tab` names the tab in charge (null when the server knows
+none, for example after a restart). If it is another tab, this one behaves as if it had got `replaced`: it does not take
+the driver back, does not send its queue, and tells the driver which order steps and notes were not sent.
+
+**Reset.** A reset sets `controller` to `sim` for everyone. Open tabs get a new `hello` with the new `run_id` on the same
+socket and stop driving. A queued item is acked `rejected` with `not_taken_over` while the controller
+is `sim`, or when it comes from a tab that is not the one in charge. A tab that only disconnects stays `active_tab`.
 
 Tab → server, **queued on the device** (IndexedDB) and sent in `seq` order:
 ```jsonc
@@ -394,12 +432,17 @@ The tab deletes an item from its queue only after its ack.
 Server → tab:
 ```jsonc
 { "type": "hello", "driver": Driver, "current_order": Order|null, "pending_offer": Offer|null,
-  "last_seq": 56, "sim_now": "…", "speed": 10 }    // tab drops queued items with seq <= last_seq
+  "last_seq": 56, "run_id": "…", "active_tab": "…"|null,
+  "sim_now": "…", "speed": 10, "paused": false }   // tab drops queued items with seq <= last_seq
 { "type": "ack", "seq": 57, "result": "applied"|"duplicate"|"rejected", "error": {code, message}|null }
 { "type": "offer", "order_id": "O00012", "pickup": {…}, "dropoff": {…}, "deadline": "…", "expires_at": "…" }
 { "type": "offer_closed", "order_id": "O00012", "result": "expired"|"cancelled" }
 { "type": "order", "order": Order }               // ETA or status changed
+{ "type": "control", "controller": "human"|"sim" } // answer to takeover and release
+{ "type": "clock", "sim_now": "…", "speed": 10, "paused": false }  // as in §4.2; paused: no movement, sim_ts stands still
 ```
+`Order.offer` is null once the driver has accepted. Every handled item raises `last_seq`, also a `rejected` one, so it is
+never tried twice. A GPS point dropped by the checks (§4.1) is acked `applied`: the driver can do nothing about it.
 A queued `accept` that arrives after `expires_at` is acked `rejected` with `offer_expired`.
 
 ---
@@ -489,7 +532,8 @@ so an ETA matches when the simulated driver really arrives. Nobody hard-codes sp
 3. **Offer arrives twice:** in dispatch mode the offer comes in the assign reply and as a WS `offer`; the first one is used, the second ignored. Lockstep does not wait for the WS copy.
 4. **Takeover:** on `control` (to `human` or back to `sim`) the simulator forgets that driver's offer and job and treats it as idle at `loc`. The server state is the truth.
 5. **Early ticks:** before the first `gps_batch` no driver is online, so `/suggestions` can be empty; the order simply waits for the next tick.
-6. **No acks on `/ws/ingest`:** the server sends no reply to `gps_batch`, `route` or `clock`; the simulator expects none.
+6. **No acks on `/ws/ingest`:** the server sends no reply to a good `gps_batch`, `route` or `clock`; the simulator expects none and ignores `error` messages.
+7. **When a run ends:** at `duration_min`, or earlier when every scenario order is finished, but only if the simulator dispatches (`dispatch` = `rule` or `ai`). With `dispatch: none` people are working, so the shift runs its full length.
 
 ---
 
@@ -497,7 +541,9 @@ so an ETA matches when the simulated driver really arrives. Nobody hard-codes sp
 
 ```jsonc
 // latency.json
-{ "run_at": "…", "drivers": 50, "speed": 10, "samples": 30000, "p50_ms": …, "p95_ms": …, "max_ms": … }
+{ "run_at": "…", "drivers": 50, "speed": 10, "duration_s": 300, "samples": 15000, "p50_ms": …, "p95_ms": …, "max_ms": …,
+  "negative_samples": 0,     // points "received before they were sent": above 0 means the two clocks disagree
+  "console_errors": 0 }
 
 // compare.json
 { "run_at": "…", "scenario": "compare_40_orders", "seed": 42, "drivers": 10, "orders": 40,

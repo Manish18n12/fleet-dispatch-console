@@ -357,6 +357,8 @@ class Simulation:
     # --- end of run --------------------------------------------------------------------------
 
     def _all_orders_resolved(self) -> bool:
+        if self.sc.dispatch == "none":
+            return False  # people are dispatching: the shift runs its full length (CONTRACTS.md §6.4)
         return bool(self.orders) and all(s.status in ("delivered", "failed", "handed_over") for s in self.orders)
 
     def summary(self, ticks_run: int) -> dict:
