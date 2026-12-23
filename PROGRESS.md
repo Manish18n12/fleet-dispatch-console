@@ -2,7 +2,7 @@
 
 **Now:** all three phases work end to end on branch `phase-3/resilience`. Every required measurement is done.
 **Open pull requests, to merge in this order (nothing is merged by the AI tool):** `phase-1/orders`, `phase-1/driver-live`, then `phase-2/ai`, `phase-3/polish`, `phase-3/resilience`.
-**Next:** final screenshots, test from a fresh clone, demo video.
+**Next:** Manish checks the app by hand, records the voice, merges the pull requests in order, makes the repository public and submits.
 
 **Blocked by:** nothing. The Groq run with 11 drivers ended without quota and is marked as not valid; Gemini runs both comparisons instead (decision 28).
 
@@ -55,6 +55,7 @@
 | Wed 23 Dec 16:43 | Latency measured again with the new design: p50 125, p95 267, max 338 ms | `docs/results/latency.json` |
 | Wed 23 Dec 16:45 | Review against the brief: nothing serious, 5 medium. Fixed: a copilot answer may not say something false about a real order, a comparison run no longer deletes the others, README steps and numbers | `backend/tests/ai/test_ai_guard.py` |
 | Wed 23 Dec 16:53 | Found while filming: a click between two close drivers took the one drawn on top. Now it takes the nearest one | `web/src/dispatcher/nearest.test.ts` |
+| Wed 23 Dec 17:16 | A fresh clone from GitHub in an empty folder, without `.env`: `docker compose up --build` starts everything. Orders, suggestions, copilot and notes work with the labelled rule. The README's test commands pass there: backend 494, simulator 69, web 252 | run by hand in the clone |
 
 ## Choices made without asking (Wed afternoon)
 - Phase 3 is one stack of branches: polish on top of `phase-2/ai`, resilience on top of polish.
@@ -67,7 +68,7 @@
 - The first AI run of the comparison had no answer for the first 3 orders. The times fit a limit of 8 seconds per call while Groq was slow, but the server log was deleted, so this is not proven. The limit is 60 s in the comparison now, the simulator asks again, and warnings are saved with the result.
 - One driver page test ("queues while the server is down") failed once and passed in every run since.
 - Not tested with a screen reader or in real sunlight.
-- Not tested: Firefox and Safari, a real phone and microphone, a tab hidden for a long time, a fresh clone.
+- Not tested: Firefox and Safari, a real phone and microphone, a tab hidden for a long time.
 - The road graph has main roads only (DECISIONS.md 6).
 - The ETA assumes a driver can turn around at once, so it can be a few minutes too early until pickup (DECISIONS.md 21).
 - Rows in the order list move when their time changes, also while the mouse is over them. At 1366x768 about 5 rows fit; the rest scroll.
