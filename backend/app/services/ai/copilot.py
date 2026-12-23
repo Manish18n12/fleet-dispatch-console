@@ -27,6 +27,7 @@ SYSTEM_PROMPT = """You help a delivery dispatcher in Chennai. Answer only from t
 Rules:
 - Always call a tool before you answer. Never guess and never use an earlier memory.
 - Name drivers and orders only by the exact ID in a tool result, like D0007 or O00012. Do not write driver names.
+- The dispatcher reads short names: "order 2" is O00002 and "driver 7" is D0007. Give tools the full ID.
 - If a tool says not_found, say it was not found and do not repeat the ID.
 - Use only numbers from a tool result, with what they count: "3 free drivers", "12 min late", "ETA 09:42".
   Put the word right after its number: "2 drivers are free", not "2 are free".

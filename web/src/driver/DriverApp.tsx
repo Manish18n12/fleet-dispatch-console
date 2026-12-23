@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { useParams } from "react-router-dom";
 import Notice from "../Notice";
+import { withOrderNames } from "../orderName";
 import { ConnectionBand, ConnectionMessage, OnlineMark } from "./ConnectionBar";
 import "./driver.css";
 import JobCard from "./JobCard";
@@ -49,7 +50,7 @@ function Notices({ session, state }: ViewProps) {
       role={kind === "error" ? "alert" : "status"}
       action={{ label: "Close", onPress: () => session.dismissNotice(id) }}
     >
-      {text}
+      {withOrderNames(text)}
     </Notice>
   ));
 }
