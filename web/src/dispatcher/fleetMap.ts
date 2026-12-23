@@ -1,20 +1,23 @@
 import {
   AttributionControl,
   Map as MapLibreMap,
-  Marker,
   NavigationControl,
   ScaleControl,
   setWorkerUrl,
-  type ExpressionSpecification,
   type GeoJSONSource,
+  type OverscaledTileID,
   type StyleSpecification,
 } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 // MapLibre 6 ships its worker as a separate module; this makes Vite bundle it in dev and in the build.
 import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url";
 import type { ZoneCollection } from "../contract";
+import { PALETTE } from "../palette";
+import { MARKER_GRID, MARKERS, type MarkerName, type ShapePart } from "../shapes";
 import type { DriverFeatures } from "./fleet";
-import { OFFLINE_OPACITY, STATUS_COLOURS } from "./palette";
+import { roadsFirst } from "./streetStyle";
+import { TileRetry, type TileRef } from "./tileRetry";
+import { ZoneBoards, type FreeByZone } from "./zoneBoards";
 
 setWorkerUrl(workerUrl);
 
@@ -27,21 +30,37 @@ const BASEMAP_TIMEOUT_MS = 10_000;
 const PLAIN_STYLE: StyleSpecification = {
   version: 8,
   sources: {},
-  layers: [{ id: "plain-background", type: "background", paint: { "background-color": "#eceeed" } }],
+  layers: [{ id: "plain-background", type: "background", paint: { "background-color": PALETTE.land } }],
 };
 const CHENNAI: [number, number, number, number] = [80.17, 12.89, 80.32, 13.16];
-const INK = "#26343c";
 const ZONES = "fleet-zones";
 const DRIVERS = "fleet-drivers";
+/** Which marker is on top where drivers overlap: the last one. */
+const DRAW_ORDER: MarkerName[] = ["offline", "free", "busy-unknown", "busy", "offered"];
+/** Markers are drawn at twice their size, so they stay sharp on dense screens. */
+const MARKER_PIXEL_RATIO = 2;
+
+type StreetMapEvent = { sourceId: string } | { sourceId: string; tile: { tileID: OverscaledTileID } };
+
+function isStreetMapEvent(event: object): event is StreetMapEvent {
+  return "sourceId" in event && event.sourceId !== ZONES && event.sourceId !== DRIVERS;
+}
+
+function tileOf(event: StreetMapEvent): TileRef | null {
+  if (!("tile" in event) || !event.tile) return null;
+  const { key, canonical } = event.tile.tileID;
+  return { sourceId: event.sourceId, key, canonical };
+}
 
 /** Everything that touches MapLibre. React only creates it, hands it data and destroys it. */
 export class FleetMap {
   private map: MapLibreMap;
   private zones: ZoneCollection = { type: "FeatureCollection", features: [] };
-  private zoneLabels: Marker[] = [];
+  private boards: ZoneBoards;
   private drivers: DriverFeatures = { type: "FeatureCollection", features: [] };
   private driversBusy = false;
   private basemapRequest: AbortController | null = null;
+  private tileRetry: TileRetry;
 
   constructor(
     container: HTMLElement,
@@ -55,13 +74,20 @@ export class FleetMap {
       attributionControl: false,
       dragRotate: false,
       pitchWithRotate: false,
+      // Markers are placed again on every frame; a fade would make them flicker.
+      fadeDuration: 0,
     });
     this.map.touchZoomRotate.disableRotation();
     this.map.addControl(new AttributionControl({ compact: false }), "bottom-right");
     this.map.addControl(new NavigationControl({ showCompass: false }), "top-right");
     this.map.addControl(new ScaleControl({ unit: "metric" }), "bottom-left");
+    this.boards = new ZoneBoards(container, (lng, lat) => this.map.project([lng, lat]));
+    this.map.on("move", () => this.boards.place());
     // Fires for the plain style and again for the street map style, which starts without our layers.
     this.map.on("style.load", () => this.addOverlay());
+    this.tileRetry = new TileRetry(({ sourceId, canonical }) => {
+      if (this.map.getSource(sourceId)) this.map.refreshTiles(sourceId, [canonical]);
+    }, onBasemap);
     this.watchTiles();
     void this.loadBasemap();
   }
@@ -71,11 +97,12 @@ export class FleetMap {
     const request = new AbortController();
     this.basemapRequest = request;
     this.onBasemap("loading");
+    this.tileRetry.forget();
     const timeout = setTimeout(() => request.abort(), BASEMAP_TIMEOUT_MS);
     try {
       const response = await fetch(BASEMAP_STYLE_URL, { signal: request.signal });
       if (!response.ok) throw new Error(`Street map style answered ${response.status}`);
-      this.map.setStyle(withoutRoadShields(await response.json()), { diff: false });
+      this.map.setStyle(roadsFirst(await response.json()), { diff: false });
     } catch {
       // A newer request or a closed page also lands here; only the current one may report.
       if (this.basemapRequest === request) this.onBasemap("failed");
@@ -87,12 +114,11 @@ export class FleetMap {
   setZones(zones: ZoneCollection): void {
     this.zones = zones;
     this.source(ZONES)?.setData(zones).catch(ignoreRemovedSource);
-    this.zoneLabels.forEach((label) => label.remove());
-    this.zoneLabels = zones.features.map((zone) =>
-      new Marker({ element: zoneLabel(zone.properties.name), anchor: "top-right" })
-        .setLngLat(topLeft(zone.geometry.coordinates[0]))
-        .addTo(this.map),
-    );
+    this.boards.setZones(zones);
+  }
+
+  setFreeByZone(free: FreeByZone): void {
+    this.boards.setFree(free);
   }
 
   /** Skips a frame while the last one is still being prepared, so a slow laptop never builds a queue. */
@@ -111,6 +137,8 @@ export class FleetMap {
     const request = this.basemapRequest;
     this.basemapRequest = null;
     request?.abort();
+    this.tileRetry.forget();
+    this.boards.remove();
     this.map.remove();
   }
 
@@ -119,14 +147,15 @@ export class FleetMap {
   }
 
   private watchTiles(): void {
-    const isStreetMap = (event: object) =>
-      "sourceId" in event && event.sourceId !== ZONES && event.sourceId !== DRIVERS;
     this.map.on("error", (event) => {
-      if (isStreetMap(event)) this.onBasemap("failed");
-      else console.error(event.error);
+      if (!isStreetMapEvent(event)) return console.error(event.error);
+      const tile = tileOf(event);
+      if (tile) this.tileRetry.tileFailed(tile);
+      else this.onBasemap("failed");
     });
     this.map.on("sourcedata", (event) => {
-      if (event.tile && isStreetMap(event)) this.onBasemap("ready");
+      const tile = isStreetMapEvent(event) && tileOf(event);
+      if (tile) this.tileRetry.tileLoaded(tile);
     });
   }
 
@@ -135,52 +164,51 @@ export class FleetMap {
     this.map.addSource(ZONES, { type: "geojson", data: this.zones });
     this.map.addSource(DRIVERS, { type: "geojson", data: this.drivers });
     this.map.addLayer({
-      id: "fleet-zone-fill",
-      type: "fill",
-      source: ZONES,
-      paint: { "fill-color": INK, "fill-opacity": 0.05 },
-    });
-    this.map.addLayer({
       id: "fleet-zone-line",
       type: "line",
       source: ZONES,
-      paint: { "line-color": INK, "line-opacity": 0.6, "line-width": 1.5, "line-dasharray": [4, 2] },
+      paint: { "line-color": PALETTE.slate, "line-width": 1.5 },
     });
-    const opacity: ExpressionSpecification = ["case", ["get", "online"], 1, OFFLINE_OPACITY];
-    const { free, offered, busy } = STATUS_COLOURS;
+    for (const name of DRAW_ORDER) {
+      this.map.addImage(name, drawMarker(MARKERS[name]), { pixelRatio: MARKER_PIXEL_RATIO });
+    }
     this.map.addLayer({
-      id: "fleet-driver-dots",
-      type: "circle",
+      id: "fleet-driver-markers",
+      type: "symbol",
       source: DRIVERS,
-      layout: { "circle-sort-key": ["case", ["get", "online"], 1, 0] },
-      paint: {
-        "circle-color": ["match", ["get", "status"], "offered", offered, "busy", busy, free],
-        "circle-radius": ["interpolate", ["linear"], ["zoom"], 9, 4, 12, 6.5, 15, 10],
-        "circle-stroke-color": "#ffffff",
-        "circle-stroke-width": 1.5,
-        "circle-opacity": opacity,
-        "circle-stroke-opacity": opacity,
+      layout: {
+        "icon-image": ["get", "marker"],
+        "icon-rotate": ["get", "heading"],
+        "icon-rotation-alignment": "map",
+        "icon-allow-overlap": true,
+        "icon-ignore-placement": true,
+        "symbol-sort-key": ["index-of", ["get", "marker"], ["literal", DRAW_ORDER]],
       },
     });
   }
 }
 
-/** Road number signs only add clutter here, and their filters fill the console with warnings. */
-function withoutRoadShields(style: StyleSpecification): StyleSpecification {
-  return { ...style, layers: style.layers.filter((layer) => !layer.id.includes("shield")) };
-}
-
-/** HTML instead of a map text layer: map text needs fonts from the internet, and zones must work offline. */
-function zoneLabel(name: string): HTMLElement {
-  const element = document.createElement("div");
-  element.className = "zone-label";
-  element.textContent = name;
-  return element;
-}
-
-/** Labels sit just outside this corner, so they never cover a driver inside the zone. */
-function topLeft(ring: [number, number][]): [number, number] {
-  return [Math.min(...ring.map(([lng]) => lng)), Math.max(...ring.map(([, lat]) => lat))];
+function drawMarker(parts: ShapePart[]): ImageData {
+  const size = MARKER_GRID * MARKER_PIXEL_RATIO;
+  const canvas = document.createElement("canvas");
+  canvas.width = size;
+  canvas.height = size;
+  const context = canvas.getContext("2d")!;
+  context.scale(MARKER_PIXEL_RATIO, MARKER_PIXEL_RATIO);
+  context.lineJoin = "round";
+  for (const { path, fill, stroke, strokeWidth } of parts) {
+    const shape = new Path2D(path);
+    if (fill) {
+      context.fillStyle = fill;
+      context.fill(shape);
+    }
+    if (stroke && strokeWidth) {
+      context.strokeStyle = stroke;
+      context.lineWidth = strokeWidth;
+      context.stroke(shape);
+    }
+  }
+  return context.getImageData(0, 0, size, size);
 }
 
 /** An update still running when the map is closed or restyled is refused; there is nothing left to draw. */

@@ -130,3 +130,40 @@ describe("latency samples", () => {
     expect(fleet.counts(1250).busy).toBe(1);
   });
 });
+
+describe("markers", () => {
+  const marker = (fleet: Fleet, now: number, snap = false) => fleet.features(now, snap).features[0].properties;
+
+  it("shows a busy driver as a dot until it has moved, then as an arrow the way it goes", () => {
+    const fleet = new Fleet();
+    fleet.apply(snapshot(1, [driver("D0001", { status: "busy" })]), 0);
+    expect(marker(fleet, 0)).toMatchObject({ marker: "busy-unknown", heading: 0 });
+    fleet.apply(locations({ id: "D0001", status: "busy", lat: 13, lng: 80.2506 }), 1000);
+    expect(marker(fleet, 1000).marker).toBe("busy");
+    expect(marker(fleet, 1000).heading).toBeCloseTo(90, 0);
+  });
+
+  it("knows the direction already when a free driver becomes busy", () => {
+    const fleet = new Fleet();
+    fleet.apply(snapshot(1, [driver("D0001")]), 0);
+    fleet.apply(locations({ id: "D0001", lat: 12.9995 }), 1000);
+    expect(marker(fleet, 1000)).toMatchObject({ marker: "free", heading: 0 });
+    fleet.apply(locations({ id: "D0001", lat: 12.9995, status: "busy" }), 1250);
+    expect(marker(fleet, 1250)).toMatchObject({ marker: "busy", heading: 180 });
+  });
+
+  it("shows offline before any work status", () => {
+    const fleet = new Fleet();
+    fleet.apply(snapshot(1, [driver("D0001", { status: "busy", online: false })]), 0);
+    expect(marker(fleet, 0).marker).toBe("offline");
+    expect(fleet.places(0)).toEqual([{ activity: "offline", position: { lat: 13, lng: 80.25 } }]);
+  });
+
+  it("goes straight to the last point with reduced motion", () => {
+    const fleet = new Fleet();
+    fleet.apply(snapshot(1, [driver("D0001")]), 0);
+    fleet.apply(locations({ id: "D0001" }), 1000);
+    expect(fleet.features(1000).features[0].geometry.coordinates).toEqual([80.25, 13]);
+    expect(fleet.features(1000, true).features[0].geometry.coordinates).toEqual([80.25, 13.0005]);
+  });
+});

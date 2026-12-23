@@ -186,7 +186,7 @@ Unit tests: straight road, a 90° turn, a U-turn, standing still with noise, one
 
 **Map layer:** one `symbol` layer. `icon-allow-overlap: true`, `icon-ignore-placement: true`, `icon-rotation-alignment: "map"`, `icon-rotate` from the data. No text in it, so no font files are needed. Add the images again on every `style.load`.
 **Reduced motion** (`prefers-reduced-motion`): markers step to each new point, arrows snap, the countdown kerb moves once a second, the panel appears at once.
-**Budget:** 95% of frames under 20 ms with 50 drivers on the demo laptop. Not measured yet. Update latency must not be worse than before. If the symbol layer is slower than the circles, keep the circles and say so.
+**Budget:** 95% of frames under 20 ms with 50 drivers on the demo laptop. Measured on 23 Dec: 95% under 6.2 ms, still and panning, slowest 12.1 ms. Update latency must not be worse than before. If the symbol layer is slower than the circles, keep the circles and say so.
 
 ## 7. Screens tonight
 ### 7.1 Map page [TONIGHT]
@@ -207,7 +207,7 @@ Unit tests: straight road, a 90° turn, a U-turn, standing still with noise, one
 **Header:** title in the first 320 px (15 px, 600, padding-left 16). Then the sentence at 20 px. Then, pushed right, the clock, 24 px gap, and the connection (at least 116 px wide). Keep `<span class="figure">50 <small>of 50 drivers online</small></span>` with the full stop outside it: `check-resilience.mjs` and a test read it.
 
 **Left column, 320 px, padding 16:**
-1. *Drivers by zone.* One table that is also the key to the map. Columns: name (takes the rest), Free 46, Offered 54, Busy 46, Offline 50. Each head has the marker shape (22 px) above its word. Zones run north to south, as on the map: sort by the north edge of the polygon. This is the layout of an Indian distance sign (IRC:67): names left, numbers right on the same line. Hint under it: "Offline means no GPS for 10 seconds."
+1. *Drivers by zone.* One table that is also the key to the map. Columns: name (takes the rest), Free 46, Offered 54, Busy 46, Offline 50. Each head has the marker shape (22 px) above its word. A zero is slate, weight 400, so the numbers that matter stand out. Zones run north to south, as on the map: sort by the north edge of the polygon. This is the layout of an Indian distance sign (IRC:67): names left, numbers right on the same line. Hint under it: "Offline means no GPS for 10 seconds."
 2. *Update latency.* p50 and p95 on one line (13 px words, 15 px numbers), then the hint line.
 3. The rest of the column stays white. Tomorrow's orders go there. Do not fill it and do not write "0 orders".
 
@@ -224,13 +224,15 @@ Unit tests: straight road, a 90° turn, a U-turn, standing still with noise, one
 | all `*_casing` of roads | `--land` |
 | `highway_minor` | `#dfe3e3` |
 | `building`, `highway_path`, `boundary_3`, `landuse_residential`, `landcover_wood` | remove |
-| `label_town`, `label_village`, `label_other`, `label_city`, `highway-name-major` | text `--slate`, white halo 1 px |
+| all labels (`symbol` layers) | text `--slate`, white halo 1 px without blur |
+| `label_other` | also 12 px and no capitals |
 
   Skip a layer that does not exist, so a change at OpenFreeMap cannot break the page. Why: drivers can only be on roads, so roads are what the dispatcher reads. The unchanged style is the pale map of many other apps.
 - *Zone borders:* solid slate, 1.5 px. No fill, no dashes.
 - *Zone boards:* HTML markers. Right edge 8 px left of the zone's west border, so a board never covers a driver. If that is outside the map, pin the left edge 12 px from the map's left side. Height: the middle of the part of the strip that is visible. Hidden when less than 40 px of the strip is visible. Update on the map's `move` event.
 - *Scale:* MapLibre's scale control, bottom left, restyled: five kerb bands, 1 px ink edge, the number above.
-- *Notices:* centred at the top of the map, 12 px down, max width 480. The street-map notice sits at the bottom left, above the scale.
+- *Notices:* over the sea, on the right, so they cover no zone and no driver when the page opens. Top: 12 px down, 56 px from the right (beside the zoom buttons), max width 312. The street-map notice: bottom right, 52 px up, 12 px from the right, max width 340.
+- *Missing tiles:* a street map tile that fails is asked for again after 1, 3 and 10 seconds. Then the street-map notice shows.
 
 **Every state in the code today**
 
@@ -278,19 +280,22 @@ At other widths: the left column stays 320 and the map takes the rest. Smallest 
 | Free | green, disc, "Waiting for an order" | existing words | – |
 | Offer | yellow, diamond, "New order O00001" | seconds, kerb, facts | Reject, Accept |
 | Offer, time is up | white, "Time is up" | existing words | – |
-| To pickup / to drop-off | blue, arrow, "Drive to the pickup" and "Step 1 of 2" | distance, "to the pickup", kerb, Order, Deliver by, Expected, coordinates | "Picked up" / "Delivered" |
-| Same, route loading, failed or arrived | same | existing words at 22 px instead of the number, no kerb | same button |
-| Same, `at_risk` | same, plus a 40 px red band under the cap: white "!" and "Late, expected 09:52" | the Expected row is left out; a row "Delay", "15 min" shows when `delay_min` is above 0 | same |
+| To pickup / to drop-off | blue, arrow, "Drive to the pickup" and "Step 1 of 2" | distance, "to the pickup", kerb, Order, Deliver by, "Delivery" with "expected 09:26" (the time at the drop-off, also in step 1), coordinates | "Picked up" / "Delivered" |
+| Same, route loading or failed | same | existing words at 22 px instead of the number, no kerb | same button |
+| Same, arrived | "At the pickup" / "At the drop-off" | no number, no kerb, no sentence: the cap says it | same button |
+| Same, `at_risk` | same, plus a red band under the cap, at least 40 px (it may wrap): white "!" and "Late, delivery expected 09:52" | the Delivery row is left out; a row "Delay", "15 min" shows when `delay_min` is above 0 | same |
 
 A white cap means "this phone is not in charge of a job": an unpainted stone. The order button appears only when `leg` exists, as today.
 
 **Pressing before arrival.** If the driver has not arrived and is more than 100 m away, or the distance is unknown, "Picked up" and "Delivered" ask first.
 The dock grows upward: the question, then "Yes, picked up" (outlined, full width), then "Go back" (ink) **in the place of the button just pressed**. So a double tap opens and closes the question and does nothing else. If the phase changes, the question closes.
 
+**Read aloud.** Texts with a number that keeps changing (the offline band, the early question) are not live regions. A visually hidden message says the change once: "You are offline. The page reconnects by itself.", "You may not be there yet. Choose yes or go back."
+
 **Under the stone**
 - *Connection.* Online is one word in the top bar. Every other state is a band under the top bar. Offline: white on ink, broken line. "Connecting…" and "Online. Sending 5 updates…": white, ink text. The dock does not move, so the buttons stay under the thumb.
-- *Notices, paused, no position:* boards between the top bar and the stone, 12 px apart. "Close" is 64×48.
-- *Report a problem:* one outlined button, 56 px, below the stone. It opens the existing form in place. Hidden during an offer, but kept in memory so typed text is not lost; if it was listening, listening stops. While listening, the speak button is ink.
+- *Notices, paused, no position:* boards between the top bar and the stone, 12 px apart. "Close" is 64×48. The notice "This driver was taken over in another tab." is left out when the stone says it; "Not confirmed by the server: …" always shows.
+- *Report a problem:* one outlined button, 56 px, below the stone. It opens the existing form in place, scrolled into view without animation, and then says "Close report". The form closes when the note is saved; if saving fails, it stays open with the text. Hidden during an offer, but kept in memory so typed text is not lost; if it was listening, listening stops. While listening, the speak button is ink.
 - *Give back to the simulator:* outlined, 56 px, only when free or while releasing. Disabled when offline, with the existing hint.
 
 Check at 360×640: with no notice, the offer's number, both bold facts and the dock are visible without scrolling. Also check 320 px width: no sideways scroll.
@@ -350,7 +355,10 @@ Every text in the code stays, except these. Update tests on purpose, never by lo
 | Zone names | one comma list | one table row each, full name ("OMR Zone") | – | none: "OMR Zone" is still found once |
 | Zone board | "North Zone" | "North Zone", "12 free" | Shows where the free drivers are | – (map is mocked) |
 | Phone offline band | "1 is not GPS." | "1 step or note not sent yet." | A driver does not think in GPS items | – ("Offline. N updates waiting." stays) |
-| Late job | "09:52 (late)" | band "Late, expected 09:52" | Seen at a glance | – |
+| Late job | "09:52 (late)" | band "Late, delivery expected 09:52" | Seen at a glance; without "delivery" it reads as the pickup time | `JobCard.test.tsx` |
+| Expected time | "Expected", "09:26" | "Delivery", "expected 09:26" | It is the delivery time, also on the way to the pickup | `JobCard.test.tsx` |
+| Arrived | "You are at the drop-off." under "Drive to the drop-off" | cap "At the drop-off" / "At the pickup" | Said once, and true | `JobCard.test.tsx` |
+| Problem button, form open | "Report a problem" | "Close report" | Says what the press does | `ReportProblem.test.tsx` |
 | Early press | – | "Still 2.0 km away. Picked up anyway?", "Yes, picked up", "Go back" | Stops a false status | `DriverApp.test.tsx`: answer the question after "Picked up" and "Delivered" |
 | Same, drop-off | – | "Still 2.0 km away. Delivered anyway?", "Yes, delivered", "Go back" | same | same |
 | Same, no distance | – | "The distance is not known. Picked up anyway?" (or "Delivered anyway?") | same | same |

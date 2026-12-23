@@ -56,7 +56,7 @@ function placeDrivers() {
     return {
       zone,
       id: `D${String(i + 1).padStart(4, "0")}`,
-      // Exactly one driver is "offered", so a test can follow that one orange dot.
+      // Exactly one driver is "offered", so a test can follow that one diamond.
       status: i === 0 ? "offered" : STATUSES[i % STATUSES.length],
       lat: zone.south + Math.random() * (zone.north - zone.south),
       lng: zone.west + Math.random() * (zone.east - zone.west),

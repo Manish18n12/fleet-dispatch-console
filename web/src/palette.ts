@@ -1,0 +1,12 @@
+/** The same values as theme.css, for drawing code, which cannot read CSS variables. */
+export const PALETTE = {
+  ink: "#1c2326",
+  slate: "#4f5b61",
+  free: "#006b3f",
+  busy: "#0b4ea2",
+  white: "#ffffff",
+  land: "#eef0ee",
+  water: "#d3dbdd",
+  road: "#b4bcbf",
+  "road-small": "#cdd3d5",
+} as const;

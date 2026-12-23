@@ -1,0 +1,123 @@
+/* Design tokens and the few parts both pages share. docs/DESIGN.md sections 2 and 5. */
+:root {
+  --ink: #1c2326;
+  --slate: #4f5b61;
+  --free: #006b3f;
+  --busy: #0b4ea2;
+  --decide: #f5b700;
+  --late: #b3121a;
+  --white: #ffffff;
+  --land: #eef0ee;
+  --water: #d3dbdd;
+  --road: #b4bcbf;
+  --road-small: #cdd3d5;
+  --rest: #e3e7e7;
+  --ink-hover: #38434a;
+  --ink-press: #0e1214;
+
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-6: 24px;
+  --corner: 4px;
+  --rule: 1px solid var(--road-small);
+  --edge: 2px solid var(--ink);
+  --font: "Overpass Variable", "Segoe UI", "Noto Sans", sans-serif;
+}
+
+.btn {
+  box-sizing: border-box;
+  border: var(--edge);
+  border-radius: var(--corner);
+  font: inherit;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+.btn-main {
+  background: var(--ink);
+  color: var(--white);
+}
+.btn-outlined {
+  background: var(--white);
+  color: var(--ink);
+}
+/* Only with a mouse: on a phone the last button touched would stay in its hover colour. */
+@media (hover: hover) {
+  .btn-main:hover {
+    border-color: var(--ink-hover);
+    background: var(--ink-hover);
+  }
+  .btn-outlined:hover {
+    background: var(--rest);
+  }
+}
+.btn-main:active {
+  border-color: var(--ink-press);
+  background: var(--ink-press);
+}
+.btn-outlined:active {
+  background: var(--road-small);
+}
+.btn:disabled {
+  border-color: transparent;
+  background: var(--rest);
+  color: var(--slate);
+  cursor: default;
+}
+:is(.btn, textarea):focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 2px;
+}
+
+/* A white sign board: zone names and notices. */
+.board {
+  box-sizing: border-box;
+  border: var(--edge);
+  border-radius: var(--corner);
+  background: var(--white);
+  color: var(--ink);
+}
+.notice {
+  display: flex;
+  gap: var(--space-3);
+  align-items: center;
+  padding: var(--space-2) var(--space-3);
+}
+.notice p {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.notice .btn {
+  flex: none;
+}
+.notice-error p {
+  font-weight: 600;
+}
+.alert-mark {
+  flex: none;
+}
+
+/* Only for screen readers: a message that is read out once. */
+.live-message {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Connection: an unbroken road line when live, a broken one when not. */
+.road-line {
+  display: inline-block;
+  flex: none;
+  width: 20px;
+  height: 4px;
+  background: currentColor;
+}
+.road-line-broken {
+  background: linear-gradient(90deg, currentColor 7px, transparent 7px 13px, currentColor 13px);
+}

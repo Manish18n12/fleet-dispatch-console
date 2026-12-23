@@ -70,3 +70,14 @@ it("keeps the text when the note could not be saved", async () => {
   await userEvent.click(sendButton());
   expect(box().value).toBe("Flat tyre");
 });
+
+it("stops listening when it is hidden, and keeps the text", () => {
+  vi.stubGlobal("SpeechRecognition", FakeRecognition);
+  const onSend = vi.fn();
+  const { rerender } = render(<VoiceNote onSend={onSend} />);
+  fireEvent.click(screen.getByRole("button", { name: "Speak a note" }));
+  act(() => FakeRecognition.last.onresult?.({ results: [[{ transcript: "flat tyre" }]] }));
+  rerender(<VoiceNote onSend={onSend} visible={false} />);
+  expect(screen.getByRole("button", { name: "Speak a note" })).toBeTruthy();
+  expect(box().value).toBe("flat tyre");
+});

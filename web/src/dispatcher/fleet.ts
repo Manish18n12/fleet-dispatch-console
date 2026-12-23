@@ -1,4 +1,6 @@
-import type { ClockState, DispatchMessage, Driver, DriverLocation, DriverStatus } from "../contract";
+import type { ClockState, DispatchMessage, Driver, DriverLocation, DriverStatus, LatLng } from "../contract";
+import type { MarkerName } from "../shapes";
+import { headingAt, nextHeading, type Heading } from "./heading";
 import { isMoving, moveTo, positionAt, type Motion } from "./motion";
 import { readClock, type SimClock } from "./simClock";
 
@@ -14,6 +16,7 @@ interface DriverState {
   id: string;
   status: DriverStatus;
   motion: Motion | null;
+  heading: Heading | null;
   lastSentAt: number | null;
   lastSeenMs: number | null;
 }
@@ -28,12 +31,20 @@ export interface FleetCounts {
   busy: number;
 }
 
+/** What the zone table counts: a driver without GPS is "offline", whatever its work status is. */
+export type DriverActivity = DriverStatus | "offline";
+export interface DriverPlace {
+  activity: DriverActivity;
+  /** The last GPS point, or null when there is none. */
+  position: LatLng | null;
+}
+
 export interface DriverFeatures {
   type: "FeatureCollection";
   features: {
     type: "Feature";
     geometry: { type: "Point"; coordinates: [number, number] };
-    properties: { id: string; status: DriverStatus; online: boolean };
+    properties: { id: string; status: DriverStatus; marker: MarkerName; heading: number };
   }[];
 }
 
@@ -88,19 +99,40 @@ export class Fleet {
     return false;
   }
 
-  /** Every driver where it should be drawn right now, as GeoJSON for the map. */
-  features(nowMs: number): DriverFeatures {
+  places(nowMs: number): DriverPlace[] {
+    return Array.from(this.drivers.values(), (driver) => ({
+      activity: this.isOnline(driver, nowMs) ? driver.status : "offline",
+      position: driver.motion?.to ?? null,
+    }));
+  }
+
+  /** Every driver as GeoJSON for the map: on its way to its last point, or with `snap` already there. */
+  features(nowMs: number, snap = false): DriverFeatures {
     const features: DriverFeatures["features"] = [];
     for (const driver of this.drivers.values()) {
       if (!driver.motion) continue;
-      const { lat, lng } = positionAt(driver.motion, nowMs);
+      const drawnMs = snap ? Infinity : nowMs;
+      const { lat, lng } = positionAt(driver.motion, drawnMs);
+      const heading = driver.heading && headingAt(driver.heading, drawnMs);
+      const marker = this.markerOf(driver, heading !== null, nowMs);
       features.push({
         type: "Feature",
         geometry: { type: "Point", coordinates: [lng, lat] },
-        properties: { id: driver.id, status: driver.status, online: this.isOnline(driver, nowMs) },
+        properties: {
+          id: driver.id,
+          status: driver.status,
+          marker,
+          heading: marker === "busy" && heading !== null ? heading : 0,
+        },
       });
     }
     return { type: "FeatureCollection", features };
+  }
+
+  /** Offline wins over every work status, because the position is old. */
+  private markerOf(driver: DriverState, headingKnown: boolean, nowMs: number): MarkerName {
+    if (!this.isOnline(driver, nowMs)) return "offline";
+    return driver.status === "busy" && !headingKnown ? "busy-unknown" : driver.status;
   }
 
   private isOnline(driver: DriverState, nowMs: number): boolean {
@@ -132,11 +164,13 @@ export class Fleet {
     this.drivers = new Map();
     for (const { id, status, loc, sim_ts, online } of drivers) {
       const before = previous.get(id);
+      // Kept from before only so a quick reconnect continues the movement instead of twitching.
+      const motion = loc && moveTo(before?.motion ?? null, loc, parseSim(sim_ts), nowMs);
       this.drivers.set(id, {
         id,
         status,
-        // Kept from before only so a quick reconnect continues the movement instead of twitching.
-        motion: loc && moveTo(before?.motion ?? null, loc, parseSim(sim_ts), nowMs),
+        motion,
+        heading: motion && nextHeading(before?.heading ?? null, motion, nowMs),
         lastSentAt: before?.lastSentAt ?? null,
         lastSeenMs: online ? nowMs : null,
       });
@@ -154,6 +188,7 @@ export class Fleet {
     driver.lastSentAt = point.sent_at;
     driver.lastSeenMs = nowMs;
     driver.motion = moveTo(driver.motion, point, parseSim(point.sim_ts), nowMs);
+    driver.heading = nextHeading(driver.heading, driver.motion, nowMs);
     if (!point.backlog) this.onLatency(nowMs - point.sent_at, nowMs);
   }
 }

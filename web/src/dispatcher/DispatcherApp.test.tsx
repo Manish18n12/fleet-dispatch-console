@@ -8,6 +8,7 @@ import { FakeWebSocket } from "./testing/fakeWebSocket";
 
 const map = vi.hoisted(() => ({
   setZones: vi.fn(),
+  setFreeByZone: vi.fn(),
   setDrivers: vi.fn(),
   loadBasemap: vi.fn(),
   destroy: vi.fn(),
@@ -18,6 +19,7 @@ const map = vi.hoisted(() => ({
 vi.mock("./fleetMap", () => ({
   FleetMap: class {
     setZones = map.setZones;
+    setFreeByZone = map.setFreeByZone;
     setDrivers = map.setDrivers;
     loadBasemap = map.loadBasemap;
     destroy = map.destroy;
@@ -48,7 +50,7 @@ beforeEach(() => {
   FakeWebSocket.all = [];
   map.broken = false;
   fetchZones.mockReset().mockImplementation(async () => answer(200, ZONES));
-  [map.setZones, map.setDrivers, map.loadBasemap, map.destroy].forEach((mock) => mock.mockReset());
+  [map.setZones, map.setFreeByZone, map.setDrivers, map.loadBasemap, map.destroy].forEach((mock) => mock.mockReset());
 });
 
 afterEach(() => {
@@ -84,12 +86,37 @@ it("shows waiting states first, then live drivers, zones, clock and latency", as
     },
   );
   expect(connection()).toBe("Live");
-  expect(screen.getByText("of 2 online").parentElement!.textContent).toBe("1 of 2 online");
+  expect(screen.getByText("of 2 drivers online").parentElement!.textContent).toBe("1 of 2 drivers online");
   expect(screen.getByText("09:00:00")).toBeTruthy();
   expect(screen.getByText("Paused")).toBeTruthy();
   expect(await within(screen.getByRole("region", { name: "Update latency" })).findByText("p95")).toBeTruthy();
   expect(window.__fleetLatency!.read().count).toBe(1);
   await vi.waitFor(() => expect(map.setDrivers.mock.lastCall![0].features).toHaveLength(2));
+});
+
+const row = (name: string) =>
+  within(screen.getByRole("row", { name: new RegExp(`^${name}`) })).getAllByRole("cell").map((cell) => cell.textContent);
+
+it("shows dashes until the drivers are known, then counts that add up", async () => {
+  fetchZones.mockImplementation(async () => answer(200, {
+    type: "FeatureCollection",
+    features: [{
+      type: "Feature", properties: { id: "Z-SOUTH", name: "South Zone" },
+      geometry: { type: "Polygon", coordinates: [[[80.2, 12.9], [80.3, 12.9], [80.3, 13.1], [80.2, 13.1], [80.2, 12.9]]] },
+    }],
+  }));
+  await openPage();
+  await screen.findByText("South Zone");
+  expect(row("South Zone")).toEqual(["–", "–", "–", "–"]);
+  expect(row("All drivers")).toEqual(["–", "–", "–", "–"]);
+  expect(screen.queryByText("No zone")).toBeNull();
+  await vi.waitFor(() => expect(map.setFreeByZone).toHaveBeenLastCalledWith(null));
+
+  serverSends(snapshot([DRIVER, { ...DRIVER, id: "D0002", status: "free" }, { ...DRIVER, id: "D0003", loc: null, online: false }]));
+  expect(row("South Zone")).toEqual(["1", "0", "1", "0"]);
+  expect(row("No zone")).toEqual(["0", "0", "0", "1"]);
+  expect(row("All drivers")).toEqual(["1", "0", "1", "1"]);
+  expect(map.setFreeByZone).toHaveBeenLastCalledWith(new Map([["Z-SOUTH", 1]]));
 });
 
 it("says so when there are no drivers", async () => {

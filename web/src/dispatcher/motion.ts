@@ -17,13 +17,21 @@ export interface Motion {
   startMs: number;
   /** Simulated time of the point. */
   simMs: number | null;
+  /** The marker did not slide: this point says nothing about the way the driver came. */
+  jumped: boolean;
 }
 
-export function distanceMetres(a: LatLng, b: LatLng): number {
+/** How far `b` is from `a`, in metres to the north and to the east. */
+export function offsetMetres(a: LatLng, b: LatLng): { north: number; east: number } {
   const metresPerDegree = 111_320;
   const middleLat = (((a.lat + b.lat) / 2) * Math.PI) / 180;
   const north = (b.lat - a.lat) * metresPerDegree;
   const east = (b.lng - a.lng) * metresPerDegree * Math.cos(middleLat);
+  return { north, east };
+}
+
+export function distanceMetres(a: LatLng, b: LatLng): number {
+  const { north, east } = offsetMetres(a, b);
   return Math.hypot(north, east);
 }
 
@@ -43,7 +51,7 @@ export function isMoving(motion: Motion, nowMs: number): boolean {
 export function moveTo(previous: Motion | null, point: LatLng, simMs: number | null, nowMs: number): Motion {
   const to = { lat: point.lat, lng: point.lng };
   const canSlide = previous && nowMs - previous.startMs <= GAP_MS && isPlausible(previous, to, simMs);
-  return { from: canSlide ? positionAt(previous, nowMs) : to, to, startMs: nowMs, simMs };
+  return { from: canSlide ? positionAt(previous, nowMs) : to, to, startMs: nowMs, simMs, jumped: !canSlide };
 }
 
 function isPlausible(previous: Motion, to: LatLng, simMs: number | null): boolean {

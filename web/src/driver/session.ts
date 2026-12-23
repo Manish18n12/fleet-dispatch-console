@@ -28,7 +28,7 @@ const MAX_RETRY_MS = 8000;
 const MAX_NOTICES = 3;
 /** Good news closes by itself, so it never pushes an offer down the screen. Errors stay until closed. */
 const INFO_NOTICE_MS = 6000;
-const REPLACED_TEXT = "This driver was taken over in another tab.";
+export const REPLACED_TEXT = "This driver was taken over in another tab.";
 const RESET_TEXT = "The simulation was started again, so this driver is free. Take over again to continue.";
 const BACK_TO_SIM_TEXT = "The server gave this driver back to the simulator. Take over again to continue.";
 

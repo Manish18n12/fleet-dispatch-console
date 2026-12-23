@@ -1,6 +1,10 @@
 import { useEffect, useState } from "react";
+import { prefersReducedMotion } from "../reducedMotion";
+import Fact from "./Fact";
 import { formatDistance, formatPoint, formatTime } from "./format";
+import Kerb from "./Kerb";
 import { OFFER_WINDOW_MS } from "./protocol";
+import Stone from "./Stone";
 import type { Job } from "./work";
 
 interface Props {
@@ -13,6 +17,7 @@ interface Props {
 }
 
 const REFRESH_MS = 200;
+const KERB_BAND_MS = 5000;
 
 function useTimeLeft(expiresAt: string): number {
   const end = Date.parse(expiresAt);
@@ -30,45 +35,49 @@ export default function OfferCard({ job, expiresAt, pickupDistanceM, offline, on
 
   if (leftMs === 0) {
     return (
-      <section className="card" aria-label="Offer">
-        <h2>Time is up</h2>
+      <Stone cap="plain" title="Time is up" label="Offer">
         <p>Order {job.order_id} was not answered in 30 seconds. It goes back to the dispatcher.</p>
-      </section>
+      </Stone>
     );
   }
 
   return (
-    <section className="card card-offer" aria-label="Offer">
-      <div className="offer-head">
-        <h2>New order {job.order_id}</h2>
-        <p className="countdown" role="timer" aria-label={`${seconds} seconds left to answer`}>
+    <>
+      <Stone cap="offered" title={`New order ${job.order_id}`} label="Offer">
+        <p className="giant" role="timer" aria-label={`${seconds} seconds left to answer`}>
           {seconds}
           <small>s</small>
         </p>
-      </div>
-      <div className="bar">
-        <div style={{ width: `${Math.min(100, (leftMs / OFFER_WINDOW_MS) * 100)}%` }} />
-      </div>
-      <dl className="facts">
-        <dt>Pickup</dt>
-        <dd>
-          {formatPoint(job.pickup)}
-          {pickupDistanceM !== null && ` (${formatDistance(pickupDistanceM)} away)`}
-        </dd>
-        <dt>Drop-off</dt>
-        <dd>{formatPoint(job.dropoff)}</dd>
-        <dt>Deliver by</dt>
-        <dd>{formatTime(job.deadline)}</dd>
-      </dl>
-      {offline && <p className="hint">You are offline. Your answer only counts if it arrives before the time is up.</p>}
-      <div className="choices">
-        <button type="button" className="btn btn-reject" onClick={onReject}>
+        <Kerb full={OFFER_WINDOW_MS} band={KERB_BAND_MS} left={prefersReducedMotion() ? seconds * 1000 : leftMs} />
+        <dl className="facts">
+          {pickupDistanceM === null ? (
+            <Fact label="Pickup" size="small">
+              {formatPoint(job.pickup)}
+            </Fact>
+          ) : (
+            <Fact label="Pickup" size="big">
+              {formatDistance(pickupDistanceM)} away
+            </Fact>
+          )}
+          <Fact label="Deliver by" size="big">
+            {formatTime(job.deadline)}
+          </Fact>
+          <Fact label="Drop-off" size="small">
+            {formatPoint(job.dropoff)}
+          </Fact>
+        </dl>
+        {offline && (
+          <p className="hint">You are offline. Your answer only counts if it arrives before the time is up.</p>
+        )}
+      </Stone>
+      <div className="dock dock-choice">
+        <button type="button" className="btn btn-outlined" onClick={onReject}>
           Reject
         </button>
-        <button type="button" className="btn btn-go" onClick={onAccept}>
+        <button type="button" className="btn btn-main" onClick={onAccept}>
           Accept
         </button>
       </div>
-    </section>
+    </>
   );
 }
