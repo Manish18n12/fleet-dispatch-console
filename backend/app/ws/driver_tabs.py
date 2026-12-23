@@ -72,6 +72,8 @@ class DriverTabs:
         self._open: dict[str, set[DriverTab]] = {}
         # In charge of a driver. It stays here while its connection is lost, so another tab can see that.
         self._active: dict[str, DriverTab] = {}
+        # Who is in charge is kept here and in the database. The lock changes both as one step.
+        self._handover_locks: dict[str, asyncio.Lock] = {}
 
     def add(self, tab: DriverTab) -> None:
         self._open.setdefault(tab.driver_id, set()).add(tab)
@@ -83,6 +85,9 @@ class DriverTabs:
             self._open.pop(tab.driver_id, None)
 
     # --- who is in charge ---------------------------------------------------------------------
+
+    def handover_lock(self, driver_id: str) -> asyncio.Lock:
+        return self._handover_locks.setdefault(driver_id, asyncio.Lock())
 
     def is_active(self, tab: DriverTab) -> bool:
         return self._active.get(tab.driver_id) is tab

@@ -57,6 +57,7 @@ class NearestRoad:
 @dataclass(frozen=True)
 class RoadPath:
     points: tuple[LatLng, ...]  # at least two
+    duration_s: float
 
     @property
     def distance_m(self) -> float:
@@ -71,7 +72,8 @@ class RoadPath:
 
 
 class Roads:
-    def __init__(self, graph: nx.DiGraph, edges: list[Edge], coords: dict[str, LatLng]) -> None:
+    def __init__(self, graph: nx.DiGraph, edges: list[Edge], coords: dict[str, LatLng], default_mps: float) -> None:
+        self._default_mps = default_mps
         self._graph = graph
         self._edges = edges
         self._coords = coords
@@ -93,7 +95,7 @@ class Roads:
             edge = Edge(u, v, _points(coords, u, v, data.get("geometry")), length / (kmh / 3.6),
                         None if name_no is None else names["names"][name_no])
             graph.add_edge(u, v, length=length, edge=edge)
-        return cls(graph, [d["edge"] for _, _, d in graph.edges(data=True)], coords)
+        return cls(graph, [d["edge"] for _, _, d in graph.edges(data=True)], coords, speeds["default"] / 3.6)
 
     def nearest(self, point: LatLng, *, named: bool = False) -> NearestRoad:
         """The closest road piece. Looks only at roads whose box is near the point, in a growing area."""
@@ -143,9 +145,13 @@ class Roads:
             path = nx.shortest_path(self._graph, *junctions, weight="length")
         except nx.NetworkXNoPath:
             raise Refused(404, "no_path", "There is no road between these places.") from None
-        road = [point for u, v in zip(path, path[1:]) for point in self._graph[u][v]["edge"].points]
-        points = [start, self._coords[junctions[0]], *road, end]
-        return RoadPath(tuple(p for i, p in enumerate(points) if i in (0, len(points) - 1) or p != points[i - 1]))
+        edges = [self._graph[u][v]["edge"] for u, v in zip(path, path[1:])]
+        points = [start, self._coords[junctions[0]], *(point for edge in edges for point in edge.points), end]
+        off_road_m = sum(haversine_m(*place, *self._coords[j]) for place, j in zip((start, end), junctions))
+        return RoadPath(
+            tuple(p for i, p in enumerate(points) if i in (0, len(points) - 1) or p != points[i - 1]),
+            sum(edge.seconds for edge in edges) + off_road_m / self._default_mps,
+        )
 
 
 def _points(coords: dict[str, LatLng], u: str, v: str, wkt: str | None) -> tuple[LatLng, ...]:

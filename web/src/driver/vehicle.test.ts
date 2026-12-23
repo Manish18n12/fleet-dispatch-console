@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import type { LatLng } from "../contract";
 import { distanceM } from "./movement";
-import { AVERAGE_SPEED_KMH, Vehicle } from "./vehicle";
+import { Vehicle } from "./vehicle";
 import { applyItem, IDLE, workFromOffer } from "./work";
 
 const start = { lat: 13.05, lng: 80.25 };
@@ -15,6 +15,7 @@ const toDropoff = applyItem(toPickup, { kind: "picked_up", order_id: "O00001" })
 const straightRoute = async (from: LatLng, to: LatLng) => ({
   line: { type: "LineString" as const, coordinates: [[from.lng, from.lat], [to.lng, to.lat]] as [number, number][] },
   distance_m: distanceM(from, to) * 1.5,
+  duration_s: 240,
 });
 const settle = () => new Promise((resolve) => setTimeout(resolve));
 
@@ -42,7 +43,7 @@ describe("Vehicle", () => {
     for (let i = 0; i < 60; i++) a.advance(1);
     b.advance(60);
     expect(distanceM(a.position!, b.position!)).toBeLessThan(0.01);
-    expect(distanceM(start, b.position!)).toBeCloseTo((AVERAGE_SPEED_KMH / 3.6) * 60, 0);
+    expect(distanceM(start, b.position!)).toBeCloseTo(distanceM(start, pickup) / 4, 1); // 60 of the 240 seconds
   });
 
   it("reports the road length of both legs as the distance driven", async () => {

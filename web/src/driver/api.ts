@@ -4,6 +4,8 @@ import type { Driver, LatLng, LineString } from "../contract";
 export interface Route {
   line: LineString;
   distance_m: number;
+  /** Driving time in simulated seconds, with the same road speeds as the ETA. */
+  duration_s: number;
 }
 
 const REQUEST_TIMEOUT_MS = 8000;

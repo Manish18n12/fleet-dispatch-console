@@ -69,6 +69,7 @@ def test_a_road_route_joins_both_places(client: TestClient) -> None:
     points = route["line"]["coordinates"]
     assert points[0] == [80.2496, 13.0604] and points[-1] == [80.2341, 13.0418] and len(points) > 5
     assert 2_600 < route["distance_m"] < 8_000  # 2.67 km in a straight line
+    assert 20 < route["distance_m"] / route["duration_s"] * 3.6 < 40  # the speeds of road_speeds.json
     here = client.get("/api/route?from=13.0604,80.2496&to=13.0604,80.2496").json()
     assert len(here["line"]["coordinates"]) >= 2
 

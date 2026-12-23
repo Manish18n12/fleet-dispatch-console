@@ -45,7 +45,8 @@ function roadRoute(from: LatLng, to: LatLng) {
   const northSouth = Math.abs(to.lat - from.lat) * METRES_PER_DEGREE;
   const eastWest = Math.abs(to.lng - from.lng) * METRES_PER_DEGREE * Math.cos((from.lat * Math.PI) / 180);
   const coordinates = [[from.lng, from.lat], [from.lng, to.lat], [to.lng, to.lat]];
-  return { line: { type: "LineString", coordinates }, distance_m: northSouth + eastWest };
+  const distance_m = northSouth + eastWest;
+  return { line: { type: "LineString", coordinates }, distance_m, duration_s: distance_m / (25 / 3.6) };
 }
 
 export class FakeServer {

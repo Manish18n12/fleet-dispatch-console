@@ -221,7 +221,7 @@ It stays as it is on delivery, so it can be compared with `delivered_sim`.
 | GET | `/api/drivers/{id}` | – | `Driver` + `current_order: Order\|null` | 404 |
 | GET | `/api/drivers/{id}/trail?minutes=30` | – | `{"driver_id", "from_sim", "to_sim", "line": GeoJSON LineString\|null}` (sim time window, low-accuracy points left out; the line has no times per point; null with fewer than 2 points) | 404, 422 if minutes not 1–120 |
 | GET | `/api/drivers/{id}/route` | – | `{"driver_id", "line": GeoJSON LineString\|null}` (the part of `drivers.route` still ahead of the driver) | 404 |
-| GET | `/api/route?from=lat,lng&to=lat,lng` | – | `{"line": GeoJSON LineString, "distance_m"}` (road path, used by a taken-over tab; starts at `from`, ends at `to`) | 422 `invalid_request` / `not_near_a_road` (more than 5 km from every crossing), 404 `no_path` |
+| GET | `/api/route?from=lat,lng&to=lat,lng` | – | `{"line": GeoJSON LineString, "distance_m", "duration_s"}` (road path and driving time with the speeds of §6.3, used by a taken-over tab, so it drives as fast as the ETA expects; starts at `from`, ends at `to`) | 422 `invalid_request` / `not_near_a_road` (more than 5 km from every crossing), 404 `no_path` |
 | GET | `/api/orders?status=…` | – | `[Order]` | |
 | POST | `/api/orders` | `OrderCreate` | `Order` (201) | 422 `invalid_request` / `deadline_passed` / `not_near_a_road` (more than 1 km from every road), 409 `scenario_ref_used` |
 | POST | `/api/orders/{id}/assign` | `{"driver_id", "source": "manual"\|"ai"\|"rule"}` | `{"order": Order, "assignment_id", "expires_at"}` | 404 `order_not_found` / `driver_not_found`, **409** `driver_not_free` / `driver_offline` / `order_not_open` |

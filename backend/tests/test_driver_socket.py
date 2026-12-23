@@ -1,5 +1,6 @@
 """/ws/driver: a person in a browser tab drives, with the real app and database."""
 
+import asyncio
 import time
 from typing import Any
 
@@ -8,6 +9,7 @@ from fastapi.testclient import TestClient
 from starlette.testclient import WebSocketTestSession
 from starlette.websockets import WebSocketDisconnect
 
+from app.services import device
 from tests.live_helpers import RESET, assign, clock, gps, new_order, read_until, run_sql
 
 URL = "/ws/driver/D0001"
@@ -265,3 +267,24 @@ def test_the_page_hears_the_clock(fleet: TestClient) -> None:
 def test_a_problem_note_is_refused_honestly_until_incidents_exist(fleet: TestClient) -> None:
     with fleet.websocket_connect(URL) as ws:
         assert result(Tab(ws).take_over().queue({"kind": "voice_note", "text": "Flat tyre"})) == "not_available"
+
+
+def test_a_release_during_a_takeover_does_not_take_the_driver_away_again(
+    fleet: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    really_take_over = device.take_over
+
+    async def slow_take_over(*args: Any) -> device.Handover:
+        done = await really_take_over(*args)
+        await asyncio.sleep(0.5)  # the first tab releases in this gap
+        return done
+
+    with fleet.websocket_connect(URL) as first_ws, fleet.websocket_connect(URL) as second_ws:
+        Tab(first_ws, "first").take_over()
+        second = Tab(second_ws, "second")
+        monkeypatch.setattr(device, "take_over", slow_take_over)
+        second_ws.send_json({"type": "takeover", "tab_id": "second"})
+        time.sleep(0.2)
+        first_ws.send_json({"type": "release"})
+        assert read_until(second_ws, "control")["controller"] == "human"
+        assert result(second.queue(point())) == "applied" and driver(fleet)["controller"] == "human"

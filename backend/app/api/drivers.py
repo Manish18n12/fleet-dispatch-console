@@ -45,7 +45,7 @@ async def get_driver_route(driver_id: DriverId, request: Request) -> Json:
 @router.get("/route")
 async def get_route(start: Annotated[str, Query(alias="from")], to: str, request: Request) -> Json:
     path = await asyncio.to_thread(request.app.state.roads.path, _point(start), _point(to))
-    return {"line": path.line(), "distance_m": round(path.distance_m, 1)}
+    return {"line": path.line(), "distance_m": round(path.distance_m, 1), "duration_s": round(path.duration_s, 1)}
 
 
 def _known(found: Json | None, driver_id: str) -> Json:
