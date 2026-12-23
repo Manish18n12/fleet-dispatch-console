@@ -1,12 +1,12 @@
 {
-  "run_at": "2026-12-23T00:00:29.393Z",
+  "run_at": "2026-12-23T04:41:53.308Z",
   "drivers": 50,
   "speed": 10,
   "duration_s": 300,
-  "samples": 14362,
-  "p50_ms": 154,
-  "p95_ms": 261,
-  "max_ms": 333,
+  "samples": 14408,
+  "p50_ms": 223,
+  "p95_ms": 342,
+  "max_ms": 377,
   "negative_samples": 0,
   "console_errors": 0
 }

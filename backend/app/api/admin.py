@@ -17,5 +17,6 @@ async def reset(body: ResetRequest, request: Request) -> dict[str, bool | str]:
         run_id = await reset_run(conn, body)
     request.app.state.simulators.forget_all()
     await request.app.state.hub.refresh_all()
+    await request.app.state.tabs.start_new_run()
     log.info("Reset for scenario %s, seed %s, %d drivers", body.scenario, body.seed, len(body.drivers))
     return {"ok": True, "run_id": str(run_id)}

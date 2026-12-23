@@ -5,18 +5,21 @@ Many of these can arrive at the same moment, but only one may win. Two rules mak
 2. Everything that belongs together is in one transaction, always locking driver, then order, then events.
 """
 
+import logging
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any, Literal
 
 import asyncpg
 
-from app.errors import Refused
+from app.errors import DB_ERRORS, Refused
 from app.services.eta import trip_time
 from app.services.events import record_event
 from app.services.gps import check_not_in_future
 from app.services.roads import Roads
 from app.services.views import ONLINE_SQL, read_order
+
+log = logging.getLogger(__name__)
 
 OFFER_SECONDS = 30
 
@@ -123,13 +126,22 @@ async def expire_offers(conn: asyncpg.Connection) -> list[ExpiredOffer]:
     )
     expired = []
     for offer in late:  # one transaction each, so one problem can't hold up the others
-        async with conn.transaction():
-            await lock_driver(conn, offer["driver_id"])
-            if await conn.fetchval(EXPIRE_OFFER, offer["id"]) is None:
-                continue  # the driver answered between the SELECT above and this lock
-            await _give_back(conn, offer["order_id"], offer["driver_id"], "order.offer_expired")
-            expired.append(ExpiredOffer(offer["order_id"], offer["driver_id"]))
+        try:
+            if await _expire(conn, offer):
+                expired.append(ExpiredOffer(offer["order_id"], offer["driver_id"]))
+        except DB_ERRORS as exc:
+            log.error("Could not end the offer of order %s, trying again soon: %r", offer["order_id"], exc)
     return expired
+
+
+async def _expire(conn: asyncpg.Connection, offer: asyncpg.Record) -> bool:
+    """False when the driver answered just before we got the lock."""
+    async with conn.transaction():
+        await lock_driver(conn, offer["driver_id"])
+        if await conn.fetchval(EXPIRE_OFFER, offer["id"]) is None:
+            return False
+        await _give_back(conn, offer["order_id"], offer["driver_id"], "order.offer_expired")
+        return True
 
 
 async def lock_driver(conn: asyncpg.Connection, driver_id: str) -> str:

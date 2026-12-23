@@ -1,4 +1,4 @@
-"""Pydantic models for untrusted input: REST bodies (CONTRACTS.md section 2) and /ws/ingest (section 4.1)."""
+"""Pydantic models for untrusted input: REST bodies and WebSocket messages (CONTRACTS.md sections 2 and 4)."""
 
 from datetime import datetime, timezone
 from typing import Annotated, Any, Literal
@@ -6,6 +6,9 @@ from typing import Annotated, Any, Literal
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, field_validator
 
 DriverId = Annotated[str, Field(pattern=r"^D[0-9]{4,5}$")]
+OrderId = Annotated[str, Field(pattern=r"^O[0-9]{5}$")]
+Accuracy = Annotated[float, Field(ge=0, le=100_000, allow_inf_nan=False)]
+Distance = Annotated[float, Field(ge=0, le=1_000_000, allow_inf_nan=False)]
 Lat = Annotated[float, Field(ge=-90, le=90, allow_inf_nan=False)]
 Lng = Annotated[float, Field(ge=-180, le=180, allow_inf_nan=False)]
 Speed = Annotated[float, Field(gt=0, le=1000, allow_inf_nan=False)]
@@ -63,7 +66,7 @@ class DriverStep(BaseModel):
 
 
 class DeliverRequest(DriverStep):
-    distance_m: float = Field(ge=0, le=1_000_000, allow_inf_nan=False)
+    distance_m: Distance
 
 
 class ClockMessage(BaseModel):
@@ -79,7 +82,7 @@ class GpsPoint(BaseModel):
     driver_id: DriverId
     lat: Lat
     lng: Lng
-    accuracy_m: float = Field(ge=0, le=100_000, allow_inf_nan=False)
+    accuracy_m: Accuracy
 
 
 class GpsBatch(BaseModel):
@@ -103,3 +106,46 @@ class RouteMessage(BaseModel):
     driver_id: DriverId
     line: LineString
     purpose: Literal["to_pickup", "to_dropoff", "wander"]
+
+
+# --- /ws/driver (section 4.3) ---------------------------------------------------------------------
+
+
+class TakeoverMessage(BaseModel):
+    type: Literal["takeover"]
+    tab_id: str = Field(min_length=1, max_length=100)
+
+
+class GpsItem(LatLng):
+    kind: Literal["gps"]
+    accuracy_m: Accuracy
+
+
+class StepItem(BaseModel):
+    kind: Literal["accept", "reject", "picked_up"]
+    order_id: OrderId
+
+
+class DeliveredItem(BaseModel):
+    kind: Literal["delivered"]
+    order_id: OrderId
+    distance_m: Distance
+
+
+class VoiceNoteItem(BaseModel):
+    kind: Literal["voice_note"]
+    text: str = Field(min_length=1, max_length=1000)
+
+
+QueuedItem = Annotated[GpsItem | StepItem | DeliveredItem | VoiceNoteItem, Field(discriminator="kind")]
+
+
+class QueuedMessage(BaseModel):
+    """`item` is checked on its own, so a bad one can be answered with its number."""
+
+    type: Literal["queued"]
+    seq: int = Field(ge=1, lt=2**53)
+    sent_at: int = Field(ge=0, lt=2**53)
+    sim_ts: SimTime
+    backlog: bool
+    item: Any

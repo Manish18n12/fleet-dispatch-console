@@ -14,7 +14,7 @@ from app.errors import Refused
 from app.services.clock import StaleRun, read_run_id
 from app.services.geo import haversine_m
 from app.timeutil import iso
-from app.schemas import GpsBatch, GpsPoint
+from app.schemas import GpsBatch, GpsItem, GpsPoint
 
 MAX_SPEED_MPS = 150.0
 MAX_GOOD_ACCURACY_M = 50.0
@@ -94,8 +94,28 @@ async def save_batch(conn: asyncpg.Connection, batch: GpsBatch, run_id: UUID) ->
             else:
                 _apply(driver, point, batch.sim_ts, kept, result)
         await _store(conn, kept, [d for d in drivers.values() if d.moved], batch.sim_ts)
-    result.moved = [_location(d, batch) for d in drivers.values() if d.moved]
+    sent = {"sent_at": batch.sent_at, "backlog": False}
+    result.moved = [{**_location(d, batch.sim_ts), **sent} for d in drivers.values() if d.moved]
     return result
+
+
+async def save_device_point(
+    conn: asyncpg.Connection, driver_id: str, item: GpsItem, sim_ts: datetime, seq: int
+) -> dict[str, Any] | None:
+    """One point from a taken-over driver's own tab, with the same checks. Returns the new place if the driver moved.
+
+    A point that fails a check is dropped without an error: the driver can do nothing about it.
+    """
+    try:
+        await check_not_in_future(conn, sim_ts)
+    except SimTsInFuture:
+        return None
+    driver = (await _lock_drivers(conn, [driver_id]))[driver_id]
+    point = GpsPoint(driver_id=driver_id, lat=item.lat, lng=item.lng, accuracy_m=item.accuracy_m)
+    kept: list[GpsPoint] = []
+    _apply(driver, point, sim_ts, kept, BatchResult())
+    await _store(conn, kept, [driver] if driver.moved else [], sim_ts, seq)
+    return _location(driver, sim_ts) if driver.moved else None
 
 
 def _apply(
@@ -133,7 +153,8 @@ async def _lock_drivers(conn: asyncpg.Connection, ids: list[str]) -> dict[str, D
 
 
 async def _store(
-    conn: asyncpg.Connection, kept: list[GpsPoint], moved: list[DriverState], sim_ts: datetime
+    conn: asyncpg.Connection, kept: list[GpsPoint], moved: list[DriverState], sim_ts: datetime,
+    device_seq: int | None = None,
 ) -> None:
     """One statement per table for the whole batch: 50 single inserts would be 50 round trips."""
     if not kept:
@@ -149,16 +170,14 @@ async def _store(
     if heard_only:
         await conn.execute("UPDATE drivers SET last_seen = now() WHERE id = ANY($1::text[])", heard_only)
     await conn.execute(
-        "INSERT INTO location_history (driver_id, sim_ts, loc, accuracy_m, low_accuracy, source)"
-        " SELECT p.id, $5, ST_SetSRID(ST_MakePoint(p.lng, p.lat), 4326)::geography, p.acc, p.acc > $6, 'sim'"
+        "INSERT INTO location_history (driver_id, sim_ts, loc, accuracy_m, low_accuracy, source, seq)"
+        " SELECT p.id, $5, ST_SetSRID(ST_MakePoint(p.lng, p.lat), 4326)::geography, p.acc, p.acc > $6,"
+        " CASE WHEN $7::bigint IS NULL THEN 'sim' ELSE 'device' END, $7"
         " FROM unnest($1::text[], $2::float8[], $3::float8[], $4::float8[]) AS p(id, lat, lng, acc)",
         [p.driver_id for p in kept], [p.lat for p in kept], [p.lng for p in kept], [p.accuracy_m for p in kept],
-        sim_ts, MAX_GOOD_ACCURACY_M,
+        sim_ts, MAX_GOOD_ACCURACY_M, device_seq,
     )
 
 
-def _location(driver: DriverState, batch: GpsBatch) -> dict[str, Any]:
-    return {
-        "id": driver.id, "lat": driver.lat, "lng": driver.lng, "sim_ts": iso(batch.sim_ts),
-        "sent_at": batch.sent_at, "backlog": False,
-    }
+def _location(driver: DriverState, sim_ts: datetime) -> dict[str, Any]:
+    return {"id": driver.id, "lat": driver.lat, "lng": driver.lng, "sim_ts": iso(sim_ts)}

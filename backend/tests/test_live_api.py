@@ -4,7 +4,7 @@ import asyncio
 import json
 import time
 from datetime import datetime
-from collections.abc import Callable, Iterator
+from collections.abc import Callable
 from typing import Any
 
 import asyncpg
@@ -15,54 +15,7 @@ from starlette.websockets import WebSocketDisconnect
 
 from app.ws import hub as hub_module
 from app.ws.hub import DispatchHub
-
-START = "2026-12-23T09:00:00+05:30"
-DRIVERS = [
-    {"id": "D0001", "name": "Arun K", "lat": 13.10, "lng": 80.25},
-    {"id": "D0002", "name": "Uma S", "lat": 13.05, "lng": 80.25},
-]
-RESET = {"scenario": "test", "seed": 7, "start": START, "speed": 10, "drivers": DRIVERS}
-
-
-def clock(sim_now: str = START, paused: bool = False) -> dict[str, Any]:
-    return {"type": "clock", "sim_now": sim_now, "speed": 10, "paused": paused, "scenario": "test", "seed": 7}
-
-
-def gps(lat: float = 13.1001, sim_ts: str = "2026-12-23T09:00:10+05:30") -> dict[str, Any]:
-    point = {"driver_id": "D0001", "lat": lat, "lng": 80.25, "accuracy_m": 5, "speed_mps": 7, "heading": 0}
-    return {"type": "gps_batch", "sim_ts": sim_ts, "sent_at": int(time.time() * 1000), "points": [point]}
-
-
-def read_until(ws: WebSocketTestSession, wanted: str) -> dict[str, Any]:
-    """Next message of one type. A ping comes every 5 s, so a missing message fails instead of hanging."""
-    for _ in range(12):
-        message = ws.receive_json()
-        if message["type"] == wanted:
-            return message
-    raise AssertionError(f"no {wanted} message came")
-
-
-def run_sql(url: str, sql: str, *args: Any) -> list[asyncpg.Record]:
-    async def job() -> list[asyncpg.Record]:
-        conn = await asyncpg.connect(url)
-        try:
-            return await conn.fetch(sql, *args)
-        finally:
-            await conn.close()
-
-    return asyncio.run(job())
-
-
-def add_event(url: str, order_id: str) -> int:
-    sql = "INSERT INTO events (type, payload) VALUES ('order.created', $1) RETURNING event_id"
-    return run_sql(url, sql, json.dumps({"id": order_id}))[0]["event_id"]
-
-
-@pytest.fixture
-def fleet(client: TestClient) -> Iterator[TestClient]:
-    assert client.post("/api/admin/reset", json=RESET).json()["ok"] is True
-    yield client
-
+from tests.live_helpers import DRIVERS, RESET, START, add_event, assign, clock, gps, new_order, read_until, run_sql, simulator
 
 def test_zones_are_geojson(client: TestClient) -> None:
     body = client.get("/api/zones").json()
@@ -102,7 +55,7 @@ def test_a_bad_reset_is_refused_and_changes_nothing(client: TestClient, test_db_
 
 
 def test_gps_reaches_the_dispatcher_with_its_sent_at(fleet: TestClient) -> None:
-    with fleet.websocket_connect("/ws/dispatch") as page, fleet.websocket_connect("/ws/ingest") as sim:
+    with fleet.websocket_connect("/ws/dispatch") as page, simulator(fleet) as sim:
         assert read_until(page, "hello")["sim_now"] == START
         assert [d["online"] for d in read_until(page, "snapshot")["drivers"]] == [False, False]
         sim.send_json(clock())
@@ -127,7 +80,7 @@ def test_gps_reaches_the_dispatcher_with_its_sent_at(fleet: TestClient) -> None:
 def test_a_bad_message_gets_an_error_and_the_next_good_one_still_works(
     fleet: TestClient, bad: str, code: str
 ) -> None:
-    with fleet.websocket_connect("/ws/dispatch") as page, fleet.websocket_connect("/ws/ingest") as sim:
+    with fleet.websocket_connect("/ws/dispatch") as page, simulator(fleet) as sim:
         sim.send_json(gps())
         read_until(page, "locations")  # the driver now has a last position, so a jump can be noticed
         sim.send_text(bad)
@@ -137,14 +90,14 @@ def test_a_bad_message_gets_an_error_and_the_next_good_one_still_works(
 
 
 def test_binary_data_is_refused_too(fleet: TestClient) -> None:
-    with fleet.websocket_connect("/ws/ingest") as sim:
+    with simulator(fleet) as sim:
         sim.send_bytes(b"\x00\xff")
         assert sim.receive_json()["code"] == "bad_message"
 
 
 def test_route_is_saved(fleet: TestClient, test_db_url: str) -> None:
     line = {"type": "LineString", "coordinates": [[80.25, 13.1], [80.26, 13.11]]}
-    with fleet.websocket_connect("/ws/ingest") as sim:
+    with simulator(fleet) as sim:
         sim.send_json({"type": "route", "driver_id": "D0001", "line": line, "purpose": "wander"})
         sim.send_text("done?")
         sim.receive_json()  # messages are handled in order, so the route is in by now
@@ -181,7 +134,7 @@ def test_a_bad_last_event_id_is_refused(fleet: TestClient, bad: str) -> None:
 
 def test_the_first_point_of_a_run_must_be_near_the_start_position(fleet: TestClient) -> None:
     """Without this, one point in the sea would be believed and every real one after it refused."""
-    with fleet.websocket_connect("/ws/ingest") as sim:
+    with simulator(fleet) as sim:
         sim.send_json(gps(lat=0))
         assert sim.receive_json()["code"] == "bad_points"
 
@@ -189,6 +142,8 @@ def test_the_first_point_of_a_run_must_be_near_the_start_position(fleet: TestCli
 def test_a_new_run_stops_the_older_simulator(client: TestClient, test_db_url: str) -> None:
     old_run = client.post("/api/admin/reset", json=RESET).json()["run_id"]
     with client.websocket_connect(f"/ws/ingest?run_id={old_run}") as old_sim:
+        for _ in DRIVERS:
+            assert old_sim.receive_json()["type"] == "control"
         client.post("/api/admin/reset", json=RESET)
         old_sim.send_json(clock(sim_now="2026-12-23T15:00:00+05:30"))
         with pytest.raises(WebSocketDisconnect) as closed:
@@ -280,18 +235,8 @@ async def test_a_burst_of_events_does_not_close_a_healthy_page(pool: asyncpg.Poo
     await serving
 
 
-def new_order(client: TestClient) -> str:
-    body = {"pickup": {"lat": 13.0604, "lng": 80.2496}, "dropoff": {"lat": 13.0418, "lng": 80.2341},
-            "deadline": "2026-12-23T10:00:00+05:30"}
-    return client.post("/api/orders", json=body).json()["id"]
-
-
-def assign(client: TestClient, order_id: str) -> int:
-    return client.post(f"/api/orders/{order_id}/assign", json={"driver_id": "D0001", "source": "manual"}).status_code
-
-
 def test_the_simulator_hears_about_an_offer_and_its_end(fleet: TestClient, test_db_url: str) -> None:
-    with fleet.websocket_connect("/ws/ingest") as sim:
+    with simulator(fleet) as sim:
         sim.send_json(gps())
         sim.send_text("done?")
         sim.receive_json()  # the driver is online by now
@@ -306,11 +251,11 @@ def test_the_simulator_hears_about_an_offer_and_its_end(fleet: TestClient, test_
 
 
 def test_an_old_simulator_gets_no_offers_of_the_new_run(fleet: TestClient) -> None:
-    with fleet.websocket_connect("/ws/ingest") as old_sim:
+    with simulator(fleet) as old_sim:
         old_sim.send_text("done?")
         old_sim.receive_json()
         fleet.post("/api/admin/reset", json=RESET)
-        with fleet.websocket_connect("/ws/ingest") as sim:
+        with simulator(fleet) as sim:
             sim.send_json(gps())
             sim.send_text("done?")
             sim.receive_json()
@@ -323,7 +268,7 @@ def test_an_old_simulator_gets_no_offers_of_the_new_run(fleet: TestClient) -> No
 
 def test_order_events_reach_the_page_and_positions_carry_no_status(fleet: TestClient) -> None:
     """A status in `locations` could be older than the event before it and show the driver as free again."""
-    with fleet.websocket_connect("/ws/dispatch") as page, fleet.websocket_connect("/ws/ingest") as sim:
+    with fleet.websocket_connect("/ws/dispatch") as page, simulator(fleet) as sim:
         read_until(page, "snapshot")
         sim.send_json(gps())
         assert not {"status", "controller"} & read_until(page, "locations")["drivers"][0].keys()

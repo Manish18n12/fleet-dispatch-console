@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import Notice from "../Notice";
 import { Shape } from "../Shape";
 import { MARKERS } from "../shapes";
@@ -20,10 +21,12 @@ interface Props {
   allDrivers: ActivityCounts;
   /** No snapshot yet, so no number is known. */
   unknown: boolean;
+  openZoneId: string | null;
+  onOpen: (zoneId: string) => void;
 }
 
 /** Drivers by zone and state. Its heads are also the key to the map. */
-export default function ZoneTable({ zones, retry, zoneCounts, allDrivers, unknown }: Props) {
+export default function ZoneTable({ zones, retry, zoneCounts, allDrivers, unknown, openZoneId, onOpen }: Props) {
   const noZone = zoneCounts && zoneCounts.zones.length > 0 && hasDrivers(zoneCounts.noZone) ? zoneCounts.noZone : null;
   return (
     <section className="zones" aria-labelledby="zone-table-title">
@@ -42,7 +45,16 @@ export default function ZoneTable({ zones, retry, zoneCounts, allDrivers, unknow
         </thead>
         <tbody>
           {zoneCounts?.zones.map(({ id, name, counts }) => (
-            <Row key={id} name={name} counts={counts} unknown={unknown} />
+            <Row
+              key={id}
+              name={
+                <button type="button" className="zone-open" aria-current={id === openZoneId || undefined} onClick={() => onOpen(id)}>
+                  {name}
+                </button>
+              }
+              counts={counts}
+              unknown={unknown}
+            />
           ))}
           {noZone && <Row name="No zone" counts={noZone} unknown={unknown} />}
         </tbody>
@@ -56,7 +68,7 @@ export default function ZoneTable({ zones, retry, zoneCounts, allDrivers, unknow
   );
 }
 
-function Row({ name, counts, unknown }: { name: string; counts: ActivityCounts; unknown: boolean }) {
+function Row({ name, counts, unknown }: { name: ReactNode; counts: ActivityCounts; unknown: boolean }) {
   return (
     <tr>
       <th scope="row">{name}</th>

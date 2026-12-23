@@ -12,13 +12,13 @@ import {
 import "maplibre-gl/dist/maplibre-gl.css";
 // MapLibre 6 ships its worker as a separate module; this makes Vite bundle it in dev and in the build.
 import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url";
-import type { LatLng, ZoneCollection } from "../contract";
+import type { LatLng, LineString, ZoneCollection } from "../contract";
 import { PALETTE } from "../palette";
 import { MARKER_GRID, MARKERS, SELECTED_RING, type MarkerName, type ShapePart } from "../shapes";
 import type { DriverFeatures } from "./fleet";
 import { roadsFirst } from "./streetStyle";
 import { TileRetry, type TileRef } from "./tileRetry";
-import { ZoneBoards, type FreeByZone } from "./zoneBoards";
+import { boardZoneId, ZoneBoards, type FreeByZone } from "./zoneBoards";
 import { boundsOf } from "./zoneGeometry";
 
 setWorkerUrl(workerUrl);
@@ -39,6 +39,8 @@ const ZONES = "fleet-zones";
 const DRIVERS = "fleet-drivers";
 const DRIVER_LAYER = "fleet-driver-markers";
 const RING = "selected-ring";
+const ROUTE = "fleet-driver-route";
+const TRAIL = "fleet-driver-trail";
 /** How far from a marker a click still counts as a click on it. */
 const HIT_PX = 6;
 const FIT_PADDING_PX = 16;
@@ -53,8 +55,14 @@ export interface Pin {
   label: string;
 }
 
-/** A click on the map, and the driver under it if there is one. */
-export type MapClick = (at: LatLng, driverId: string | null) => void;
+/** A click on the map, with the driver under it, or the zone whose board it hit. */
+export type MapClick = (at: LatLng, driverId: string | null, zoneId: string | null) => void;
+
+/** The open driver's planned path and recent movement. Null or undefined draws nothing. */
+export interface MapLines {
+  route: LineString | null | undefined;
+  trail: LineString | null | undefined;
+}
 
 type StreetMapEvent = { sourceId: string } | { sourceId: string; tile: { tileID: OverscaledTileID } };
 
@@ -75,6 +83,7 @@ export class FleetMap {
   private boards: ZoneBoards;
   private drivers: DriverFeatures = { type: "FeatureCollection", features: [] };
   private driversBusy = false;
+  private lines: MapLines = { route: null, trail: null };
   private basemapRequest: AbortController | null = null;
   private tileRetry: TileRetry;
   private pins: Marker[] = [];
@@ -100,10 +109,12 @@ export class FleetMap {
     this.map.addControl(new AttributionControl({ compact: false }), "bottom-right");
     this.map.addControl(new NavigationControl({ showCompass: false }), "top-right");
     this.map.addControl(new ScaleControl({ unit: "metric" }), "bottom-left");
-    this.boards = new ZoneBoards(container, (lng, lat) => this.map.project([lng, lat]));
+    this.boards = new ZoneBoards(this.map.getCanvasContainer(), container, (lng, lat) => this.map.project([lng, lat]));
     this.map.on("move", () => this.boards.place());
-    this.map.on("click", ({ point, lngLat }) => {
-      onClick({ lat: lngLat.lat, lng: lngLat.lng }, this.driverAt(point));
+    this.map.on("click", ({ point, lngLat, originalEvent }) => {
+      // A board covers whatever is under it, so a press on it means the zone.
+      const zoneId = boardZoneId(originalEvent.target);
+      onClick({ lat: lngLat.lat, lng: lngLat.lng }, zoneId ? null : this.driverAt(point), zoneId);
     });
     // Fires for the plain style and again for the street map style, which starts without our layers.
     this.map.on("style.load", () => this.addOverlay());
@@ -145,6 +156,12 @@ export class FleetMap {
     this.pins = pins.map(({ at, label }) =>
       new Marker({ element: createPin(label), anchor: "bottom", offset: [0, 4] }).setLngLat(at).addTo(this.map),
     );
+  }
+
+  setDriverLines(lines: MapLines): void {
+    this.lines = lines;
+    this.source(ROUTE)?.setData(lineData(lines.route)).catch(ignoreRemovedSource);
+    this.source(TRAIL)?.setData(lineData(lines.trail)).catch(ignoreRemovedSource);
   }
 
   setFreeByZone(free: FreeByZone): void {
@@ -215,6 +232,33 @@ export class FleetMap {
     });
   }
 
+  /** Under the markers: the trail first, then the route with its white edge. */
+  private addDriverLines(): void {
+    this.map.addSource(TRAIL, { type: "geojson", data: lineData(this.lines.trail) });
+    this.map.addSource(ROUTE, { type: "geojson", data: lineData(this.lines.route) });
+    this.map.addLayer({
+      id: TRAIL,
+      type: "line",
+      source: TRAIL,
+      paint: { "line-color": PALETTE.slate, "line-width": 3, "line-dasharray": [2, 2] },
+    });
+    const round = { "line-cap": "round", "line-join": "round" } as const;
+    this.map.addLayer({
+      id: `${ROUTE}-edge`,
+      type: "line",
+      source: ROUTE,
+      layout: round,
+      paint: { "line-color": PALETTE.white, "line-width": 9 },
+    });
+    this.map.addLayer({
+      id: ROUTE,
+      type: "line",
+      source: ROUTE,
+      layout: round,
+      paint: { "line-color": PALETTE.busy, "line-width": 5 },
+    });
+  }
+
   private addOverlay(): void {
     this.driversBusy = false; // an update the old style was preparing is gone with it
     this.map.addSource(ZONES, { type: "geojson", data: this.zones });
@@ -225,6 +269,7 @@ export class FleetMap {
       source: ZONES,
       paint: { "line-color": PALETTE.slate, "line-width": 1.5 },
     });
+    this.addDriverLines();
     for (const name of DRAW_ORDER) {
       this.map.addImage(name, drawMarker(MARKERS[name]), { pixelRatio: MARKER_PIXEL_RATIO });
     }
@@ -250,6 +295,13 @@ export class FleetMap {
       },
     });
   }
+}
+
+function lineData(line: LineString | null | undefined) {
+  return {
+    type: "FeatureCollection" as const,
+    features: line ? [{ type: "Feature" as const, geometry: line, properties: {} }] : [],
+  };
 }
 
 function createPin(label: string): HTMLElement {

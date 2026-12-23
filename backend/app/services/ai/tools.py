@@ -8,35 +8,10 @@ from typing import Annotated, Any, Literal
 import asyncpg
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, ValidationError
 
-from app.services.views import AT_RISK_SQL, DRIVERS_SQL, ONLINE_SQL, driver_json, read_order
+from app.services.views import AT_RISK_SQL, DRIVERS_SQL, driver_json, read_order, read_zone_summary
 from app.timeutil import iso
 
 MAX_ROWS = 25  # keeps one tool result far below Groq's free limit of 8,000 tokens a minute
-
-ZONE_SUMMARY_SQL = f"""
-WITH placed AS (
-  SELECT d.status, {ONLINE_SQL} AS online,
-         (SELECT z.id FROM zones z WHERE ST_Covers(z.polygon, d.last_loc) ORDER BY z.id LIMIT 1) AS zone_id
-    FROM drivers d
-), driver_counts AS (
-  SELECT zone_id, count(*) FILTER (WHERE online AND status = 'free') AS free,
-         count(*) FILTER (WHERE online AND status = 'offered') AS offered,
-         count(*) FILTER (WHERE online AND status = 'busy') AS busy,
-         count(*) FILTER (WHERE NOT online) AS offline
-    FROM placed GROUP BY zone_id
-), order_counts AS (
-  SELECT zone_id, count(*) FILTER (WHERE status = 'created') AS created,
-         count(*) FILTER (WHERE status = 'assigned') AS assigned,
-         count(*) FILTER (WHERE status = 'picked_up') AS picked_up,
-         count(*) FILTER (WHERE status = 'delivered') AS delivered,
-         count(*) FILTER (WHERE {AT_RISK_SQL}) AS at_risk
-    FROM orders o GROUP BY zone_id
-)
-SELECT z.id, z.name, d.free, d.offered, d.busy, d.offline,
-       o.created, o.assigned, o.picked_up, o.delivered, o.at_risk
-  FROM zones z LEFT JOIN driver_counts d ON d.zone_id = z.id LEFT JOIN order_counts o ON o.zone_id = z.id
- WHERE $1::text IS NULL OR z.id = $1 ORDER BY z.id
-"""
 
 # "free", "offered" and "busy" mean online drivers, as in the zone summary: an offline driver can't be assigned.
 DRIVERS_IN_ZONE_SQL = f"""
@@ -95,15 +70,7 @@ class OrderArgs(_Args):
 
 
 async def _zone_summary(conn: asyncpg.Connection, args: ZoneArgs) -> list[dict[str, Any]]:
-    rows = await conn.fetch(ZONE_SUMMARY_SQL, args.zone_id)
-    return [
-        {
-            "zone_id": row["id"], "name": row["name"],
-            "drivers": {key: row[key] or 0 for key in ("free", "offered", "busy", "offline")},
-            "orders": {key: row[key] or 0 for key in ("created", "assigned", "picked_up", "delivered", "at_risk")},
-        }
-        for row in rows
-    ]
+    return await read_zone_summary(conn, args.zone_id)
 
 
 async def _drivers_in_zone(conn: asyncpg.Connection, args: DriversInZoneArgs) -> dict[str, Any]:

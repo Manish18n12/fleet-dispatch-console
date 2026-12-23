@@ -3,6 +3,7 @@ import type { LatLng, Order } from "../contract";
 import Notice from "../Notice";
 import type { ConnectionStatus } from "./dispatchSocket";
 import CreateOrderPanel from "./CreateOrderPanel";
+import DriverPanel from "./DriverPanel";
 import "./dispatcher.css";
 import type { FleetCounts } from "./fleet";
 import type { Pin } from "./fleetMap";
@@ -13,11 +14,14 @@ import "./orders.css";
 import OrderPanel from "./OrderPanel";
 import { parsePoint, type Draft } from "./orderForm";
 import { formatSimDate, formatSimTime } from "./simClock";
+import { clickAction, type Selection } from "./selection";
 import { useCreateForm } from "./useCreateForm";
 import { useDispatchFeed, type FeedView } from "./useDispatchFeed";
+import { useDriverLines } from "./useDriverLines";
 import { useZones } from "./useZones";
 import type { FreeByZone } from "./zoneBoards";
 import { countByZone, type ZoneCounts } from "./zoneCounts";
+import ZonePanel from "./ZonePanel";
 import ZoneTable from "./ZoneTable";
 
 // Loaded on its own so the driver's phone page does not download the map library.
@@ -28,9 +32,6 @@ const CONNECTION_TEXT: Record<ConnectionStatus, string> = {
   live: "Live",
   reconnecting: "Reconnecting",
 };
-
-/** What the right panel shows. It shows one thing at a time. */
-type Selection = { kind: "create" } | { kind: "order"; id: string } | null;
 
 export default function DispatcherApp() {
   const { fleet, view, addOrder } = useDispatchFeed();
@@ -44,15 +45,21 @@ export default function DispatcherApp() {
   const { zones, retry } = useZones(view.status === "live");
   const zoneCounts = zones.state === "ready" ? countByZone(view.drivers, zones.zones) : null;
   const notice = mapNotice(view);
+  const open = useOpenDriver(selection, view);
 
   const show = (next: Selection) => {
     setSelection(next);
     setChosen(null);
     form.reset();
   };
-  const onMapClick = (at: LatLng, driverId: string | null) => {
-    if (form.picking) form.place(at);
-    else if (selection?.kind === "order" && selected?.status === "created" && driverId) setChosen(driverId);
+  const openOrder = (id: string) => show({ kind: "order", id });
+  const openDriver = (id: string) => show({ kind: "driver", id });
+  const onMapClick = (at: LatLng, driverId: string | null, zoneId: string | null) => {
+    const context = { picking: form.picking !== null, selection, orderStatus: selected?.status };
+    const action = clickAction(context, driverId, zoneId);
+    if (action?.type === "place") form.place(at);
+    else if (action?.type === "choose") setChosen(action.driverId);
+    else if (action?.type === "open") show(action.next);
   };
   useEscape(selection !== null, () => (form.picking ? form.setPicking(null) : show(null)));
 
@@ -73,7 +80,7 @@ export default function DispatcherApp() {
           unknown={!view.hasSnapshot}
           stale={view.status === "reconnecting"}
           selectedId={selected?.id ?? null}
-          onOpen={(id) => show({ kind: "order", id })}
+          onOpen={openOrder}
           onCreate={() => show({ kind: "create" })}
         />
         <ZoneTable
@@ -82,6 +89,8 @@ export default function DispatcherApp() {
           zoneCounts={zoneCounts}
           allDrivers={view.counts}
           unknown={!view.hasSnapshot}
+          openZoneId={selection?.kind === "zone" ? selection.id : null}
+          onOpen={(id) => show({ kind: "zone", id })}
         />
         <LatencyMeter latency={view.latency} />
         <OnlineDrivers counts={view.counts} unknown={!view.hasSnapshot} />
@@ -93,7 +102,8 @@ export default function DispatcherApp() {
             zones={zones.state === "ready" ? zones.zones : null}
             freeByZone={view.hasSnapshot ? freeByZone(zoneCounts) : null}
             pins={pins}
-            selectedDriverId={selected?.driver_id ?? (selected ? chosen : null)}
+            selectedDriverId={open.id ?? selected?.driver_id ?? (selected ? chosen : null)}
+            lines={open.lines}
             onClick={onMapClick}
           />
         </Suspense>
@@ -108,7 +118,7 @@ export default function DispatcherApp() {
             simNow={simNow}
             onCreated={(order) => {
               addOrder(order);
-              show({ kind: "order", id: order.id });
+              openOrder(order.id);
             }}
             onClose={() => show(null)}
           />
@@ -122,6 +132,35 @@ export default function DispatcherApp() {
             nowMs={view.nowMs}
             chosen={chosen}
             onChoose={setChosen}
+            onOpenDriver={openDriver}
+            onClose={() => show(null)}
+          />
+        )}
+        {selection?.kind === "driver" && (
+          <DriverPanel
+            key={selection.id}
+            driverId={selection.id}
+            driver={open.driver}
+            order={open.order}
+            seenSimMs={fleet.lastSimMs(selection.id)}
+            lines={open.lines}
+            retry={open.retry}
+            onOpenOrder={openOrder}
+            onClose={() => show(null)}
+          />
+        )}
+        {selection?.kind === "zone" && (
+          <ZonePanel
+            key={selection.id}
+            zoneId={selection.id}
+            zones={zones}
+            retry={retry}
+            drivers={view.drivers}
+            orders={view.orders}
+            simNow={simNow}
+            unknown={!view.hasSnapshot}
+            onOpenOrder={openOrder}
+            onOpenDriver={openDriver}
             onClose={() => show(null)}
           />
         )}
@@ -141,6 +180,19 @@ function usePins(selection: Selection, draft: Draft, order: Order | undefined): 
     if (points.dropoff) pins.push({ at: points.dropoff, label: "Drop-off" });
     return pins;
   }, [creating, draft.pickup, draft.dropoff, order]);
+}
+
+/** The driver of the open driver panel, with the order and the lines that belong to them. */
+function useOpenDriver(selection: Selection, { drivers, orders }: FeedView) {
+  const id = selection?.kind === "driver" ? selection.id : null;
+  const driver = drivers.find((candidate) => candidate.id === id);
+  const order = id
+    ? orders.find(({ driver_id, status }) => driver_id === id && (status === "assigned" || status === "picked_up"))
+    : undefined;
+  // A new status or order means a new route, so the lines are read again at once.
+  const changeKey = `${driver?.activity} ${order?.id} ${order?.status}`;
+  const { lines, retry } = useDriverLines(driver ? id : null, changeKey);
+  return { id, driver, order, lines, retry };
 }
 
 function useEscape(active: boolean, onEscape: () => void): void {

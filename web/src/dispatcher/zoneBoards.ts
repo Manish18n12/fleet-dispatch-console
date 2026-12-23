@@ -47,19 +47,21 @@ export class ZoneBoards {
   private boards: Board[] = [];
   private free: FreeByZone = null;
 
+  /** `parent` is where the map listens, so dragging and zooming still work with the pointer on a board. */
   constructor(
+    parent: HTMLElement,
     private readonly container: HTMLElement,
     private readonly toScreen: (lng: number, lat: number) => { x: number; y: number },
   ) {
     this.root.className = "zone-boards";
-    this.root.ariaHidden = "true"; // the table beside the map says the same
-    container.append(this.root);
+    this.root.ariaHidden = "true"; // the table beside the map says the same, and opens the same
+    parent.append(this.root);
   }
 
   setZones({ features }: ZoneCollection): void {
     this.boards = features.flatMap((zone) => {
       const bounds = boundsOf(zone);
-      return bounds ? [{ id: zone.properties.id, bounds, ...createBoard(zone.properties.name) }] : [];
+      return bounds ? [{ id: zone.properties.id, bounds, ...createBoard(zone.properties) }] : [];
     });
     this.root.replaceChildren(...this.boards.map((board) => board.element));
     this.showFree();
@@ -100,9 +102,15 @@ export class ZoneBoards {
   }
 }
 
-function createBoard(name: string): { element: HTMLElement; free: HTMLElement } {
+/** The ID of the zone whose board was pressed, or null. */
+export function boardZoneId(target: EventTarget | null): string | null {
+  return (target instanceof Element && target.closest<HTMLElement>(".zone-board")?.dataset.zone) || null;
+}
+
+function createBoard({ id, name }: { id: string; name: string }): { element: HTMLElement; free: HTMLElement } {
   const element = document.createElement("div");
   element.className = "board zone-board";
+  element.dataset.zone = id;
   const title = document.createElement("span");
   title.textContent = name;
   const free = document.createElement("span");

@@ -2,7 +2,7 @@
 
 How the console looks, moves and speaks. `docs/brief.txt` and `CONTRACTS.md` win over this file.
 
-- **[BUILT]**: in the code now: the map page with orders, and the driver page.
+- **[BUILT]**: in the code now: the map page with orders, the driver and zone panels, and the driver page.
 - **[LATER]**: a plan. Do not build any of it yet, not even an empty version.
 
 ## 1. The idea
@@ -150,7 +150,7 @@ Full leg = `remaining_m / (1 - progress)`. When it is not known, or the driver h
 - **Header (dispatcher), 48 px.** White, one rule under it. No dark bar.
 - **Connection mark:** an unbroken ink line, 20x4 px, for live; the same line with a 6 px gap in the middle while connecting or reconnecting. Words next to it. While reconnecting, the whole item is white on ink. Not green: green means a free driver.
 - **Table:** no outer border and no stripes. Rows 24 px with a rule between them. Names left, numbers right. The last row, "All drivers", has a `--line-strong` line above it and weight 600.
-- **Zone board:** white, `--shadow`, 8 px corners, padding 2x8, 13/18. Name 700, "12 free" 400, 8 px gap. It sits 6 px inside the top left corner of the visible part of its zone, and is hidden when that part cannot hold it. `pointer-events: none`.
+- **Zone board:** white, `--shadow`, 8 px corners, padding 2x8, 13/18. Name 700, "12 free" 400, 8 px gap. It sits 6 px inside the top left corner of the visible part of its zone, and is hidden when that part cannot hold it. A click on it opens the zone; while a point is being picked it places the point. It sits inside the map's own event area, so dragging and zooming work on it, and a driver next to it stays clickable.
 - **Buttons.** Dispatcher: at least 36 px high, padding 0 12. Phone: 64 px in the dock, 56 px in the page. Corners 8 px.
 
 | State | Main (ink) | Outlined |
@@ -166,6 +166,7 @@ Full leg = `remaining_m / (1 - progress)`. When it is not known, or the driver h
 - **Notice:** a white board with a 1 px `--line` edge, padding 12x16, `--shadow` when over the map. No coloured side stripe. An error starts with an ink "!" mark (16 px) and weight 600. A notice with an action has an outlined button on the right.
 - **Empty and loading:** one plain sentence in the place where the content will be. No spinner, no grey blocks, no drawing.
 - **Zoom buttons and attribution (MapLibre):** 32 px, white, `--line` edge, 8 px corners, `--shadow`. The attribution text stays; the licence needs it.
+- **A name that opens something** (order ID, driver ID, zone name in the table): underlined ink text, at least 24 px high.
 - **Tab icon:** the small stone with a yellow cap.
 - **Shadow:** only on what floats over the map: zone boards, pins, zoom buttons, attribution, notices and the right panel.
 
@@ -322,6 +323,8 @@ The panel shows one thing at a time and has a title and "Close" (Escape works, a
 | **Orders** (left column) | Three groups with counts; headings stay visible: Needs a driver (nearest deadline first), Will be late (worst first), On time (least spare first). Rows 44 px in two lines: small stone (first two groups only), ID, driver ID, fact right ("due in 20", "8 past due", "12 late", "14 spare", "No ETA yet"); drop-off name under them | `snapshot.orders`, then `order.*` events; the late rule of CONTRACTS.md 2.1 against the page's simulated clock | "No open orders. Create one, or start a scenario." Lost connection: list stays with a hint |
 | **Create order** (panel) | "Pickup" and "Drop-off": type "lat, lng", or "Pick on map" and click. "Deliver by": time, plus +30, +45, +60 min | `POST /api/orders` | Errors under each field; the server's message under the button; values are kept |
 | **Order** (panel) | Status in words, offer countdown in real seconds, pickup, drop-off, driver, times. "Assign to D0007" above the list of online free drivers, nearest first in a straight line (at most 20 listed; a click on a free driver on the map also picks). "Cancel order" while not assigned | `Order`, `offer.expires_at` | 409 and other refusals: the panel stays open with the server's words and what to do next |
+| **Zone view** (panel) | A zone name in the table, or a click on its board. Drivers by state; orders by status (needs a driver, assigned, on the way, delivered) with how many will be late; the open orders, late first; the drivers, free first (at most 50 listed). Each row opens its order or driver | The live state of the page: drivers by where they are (as in the table), orders by `zone_id` (where they are delivered), late by the rule of CONTRACTS.md 2.1. `/api/zones/summary` is not used, so the panel cannot disagree with the rest of the page | "No open orders in North Zone." "No drivers in North Zone." Zones not loaded: message and "Try again" |
+| **Driver** (panel and map) | A click on a driver when no other mode waits for it, or an ID in the order and zone panels. Name, ID, state (and "driven from a phone"), current order, time of the last position, a key for the two lines. Map: route 5 px blue with a white edge; last 30 minutes 3 px slate, dashed 2–2, under the route; the driver has the selected ring | State, order and position from the live feed; lines from `/drivers/{id}/route` and `/trail?minutes=30`, read on opening, every 5 s, and when the status or order changes | "No route now." "No movement in the last 30 minutes." Error: message and "Try again", the last good lines stay |
 
 **[LATER]**
 
@@ -329,10 +332,12 @@ The panel shows one thing at a time and has a title and "Close" (Escape works, a
 |---|---|---|---|
 | Order list additions | Order holds while the pointer or focus is inside, then "2 changes waiting". Orders delayed by one incident sit under one line: "I00003, traffic: 4 orders" | `incidents[].affected_order_ids` | – |
 | **Top 3 suggestions** (in Order) | Three lines: rank, driver ID and name, "6.5 min to pickup, 2.1 km, 22 spare", reason, "Assign". Pointing at a line rings that driver. A label says who ranked them: "AI" or "Nearest driver rule" | `POST …/suggestions` | "No free driver is online." Fallback: "AI did not answer. Ranked by nearest driver." |
-| **Zone view** (panel) | Click a board. Drivers by state and orders by status, two short tables; will-be-late first | `/api/zones/summary` | "No open orders in North Zone." Error: message and "Try again" |
-| **Driver** (panel and map) | Name, ID, state, current order, last seen. Route: 5 px blue with a white edge. Last 30 minutes: 3 px slate, dashed 2–2, under the route | `/drivers/{id}`, `/route`, `/trail?minutes=30` | "No route now." "No movement in the last 30 minutes." |
 | **Copilot** (panel) | One input at the bottom, answers above. IDs in an answer are links. Under each answer: "From live data at 09:13:36" and the tools used | `POST /api/copilot` | Rejected: the server's sentence, not styled as an error. Fallback is labelled |
 | **Incidents** (panel) | Newest first. Open one: the raw note in quotes, and old and new ETA of its orders. On the map: a white 20 px square board with an ink "!" | `snapshot.incidents`, `incident.created`, `order.eta_updated` | "No incidents reported." |
+
+The zone table has no "Orders" column: at 320 px the zone names would not fit beside a fifth number. Orders per zone are in the zone view.
+
+Map clicks while the create form is open do nothing except place the point being picked, so a half filled order is not lost.
 
 Late driver tags on the map: at most 5 white boards, "12 late", worst first. The others keep their red arrows, and all are in the list.
 Notes, names and AI text are untrusted: show them as text, never as HTML.

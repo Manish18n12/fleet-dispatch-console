@@ -1,4 +1,4 @@
-import type { ZoneCollection } from "../contract";
+import type { LatLng, ZoneCollection } from "../contract";
 import type { DriverActivity, DriverPlace } from "./fleet";
 import { boundsOf, contains, type Zone } from "./zoneGeometry";
 
@@ -19,11 +19,17 @@ export interface ZoneCounts {
 
 const SOUTH_POLE = -90;
 
-export function countByZone(drivers: DriverPlace[], { features }: ZoneCollection): ZoneCounts {
-  const rows = features.map((zone) => ({ zone, counts: emptyCounts() }));
+/** The first zone that contains the point, so a driver on a shared border counts once. */
+export function zoneOf(position: LatLng, { features }: ZoneCollection): Zone | undefined {
+  return features.find((zone) => contains(zone, position));
+}
+
+export function countByZone(drivers: DriverPlace[], zones: ZoneCollection): ZoneCounts {
+  const rows = zones.features.map((zone) => ({ zone, counts: emptyCounts() }));
   const noZone = emptyCounts();
   for (const { activity, position } of drivers) {
-    const row = position && rows.find(({ zone }) => contains(zone, position));
+    const home = position && zoneOf(position, zones);
+    const row = rows.find(({ zone }) => zone === home);
     (row ? row.counts : noZone)[activity] += 1;
   }
   rows.sort((a, b) => northEdge(b.zone) - northEdge(a.zone));

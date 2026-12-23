@@ -61,7 +61,7 @@ interface RowProps {
   onOpen: (orderId: string) => void;
 }
 
-function OrderRow({ row: { order, fact }, group, selected, onOpen }: RowProps) {
+export function OrderRow({ row: { order, fact }, group, selected, onOpen }: RowProps) {
   return (
     <button type="button" className="order-row" aria-current={selected || undefined} onClick={() => onOpen(order.id)}>
       <span className="order-stone">

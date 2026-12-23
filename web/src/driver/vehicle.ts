@@ -5,9 +5,6 @@ import { distanceM, PathWalker } from "./movement";
 import type { Trip } from "./outbox";
 import { IDLE, orderIdOf, type Job, type Work } from "./work";
 
-/** /api/route gives no speeds, so the vehicle drives at one average city speed. */
-export const AVERAGE_SPEED_KMH = 25;
-const AVERAGE_SPEED_MPS = AVERAGE_SPEED_KMH / 3.6;
 const ROUTE_RETRY_MS = 5000;
 /** This close to the pickup, the route loaded earlier from the pickup point still fits. */
 const AT_PICKUP_M = 100;
@@ -27,6 +24,7 @@ export class Vehicle {
   private work: Work = IDLE;
   private walker: PathWalker | null = null;
   private legDistanceM = 0;
+  private speedMps = 0;
   private routes = new Map<LegName, Route>();
   private loading = new Set<LegName>();
   private retryAt = new Map<LegName, number>();
@@ -64,7 +62,7 @@ export class Vehicle {
     this.prepare();
     if (!this.walker || !this.trip) return;
     const before = this.walker.progress;
-    this.position = this.walker.advance(simSeconds * AVERAGE_SPEED_MPS);
+    this.position = this.walker.advance(simSeconds * this.speedMps);
     const driven = (this.walker.progress - before) * this.legDistanceM;
     this.trip = { ...this.trip, distance_m: this.trip.distance_m + driven };
   }
@@ -115,9 +113,10 @@ export class Vehicle {
   private start(route: Route | undefined, target: LatLng): void {
     if (!route || !this.position) return;
     const road = route.line.coordinates.map(([lng, lat]) => ({ lat, lng }));
-    // The road line starts and ends at the nearest crossings; join both ends so the vehicle never jumps.
+    // A route loaded early may start a few metres away; joining both ends means the vehicle never jumps.
     this.walker = new PathWalker([this.position, ...road, target]);
     this.legDistanceM = route.distance_m;
+    this.speedMps = this.walker.lengthM / Math.max(1, route.duration_s);
   }
 
   private load(name: LegName, from: LatLng, to: LatLng): void {

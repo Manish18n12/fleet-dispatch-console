@@ -20,12 +20,13 @@ interface Props {
   /** The driver picked in the list or on the map. */
   chosen: string | null;
   onChoose: (driverId: string | null) => void;
+  onOpenDriver: (driverId: string) => void;
   onClose: () => void;
 }
 
 type Action = "assign" | "cancel";
 
-export default function OrderPanel({ order, drivers, simNow, nowMs, chosen, onChoose, onClose }: Props) {
+export default function OrderPanel({ order, drivers, simNow, nowMs, chosen, onChoose, onOpenDriver, onClose }: Props) {
   const [refusal, setRefusal] = useState<string | null>(null);
   const [action, setAction] = useState<Action>("assign");
   const { working, run } = useRequest();
@@ -51,7 +52,7 @@ export default function OrderPanel({ order, drivers, simNow, nowMs, chosen, onCh
     <Panel title={`Order ${order.id}`} onClose={onClose}>
       <p className="order-status">{statusWords(order)}</p>
       <Countdown order={order} nowMs={nowMs} />
-      <Facts order={order} drivers={drivers} simNow={simNow} />
+      <Facts order={order} drivers={drivers} simNow={simNow} onOpenDriver={onOpenDriver} />
       {refusal && (
         <p className="problem" role="alert">
           <AlertMark />
@@ -106,13 +107,26 @@ function Countdown({ order: { status, offer }, nowMs }: { order: Order; nowMs: n
   return <p>{seconds > 0 ? `${seconds} s left to answer` : "Time is up. Waiting for the server…"}</p>;
 }
 
-function Facts({ order, drivers, simNow }: { order: Order; drivers: DriverSummary[]; simNow: number | null }) {
+type FactsProps = Pick<Props, "drivers" | "simNow" | "onOpenDriver"> & { order: Order };
+
+function Facts({ order, drivers, simNow, onOpenDriver }: FactsProps) {
   const driver = drivers.find(({ id }) => id === order.driver_id);
   return (
     <dl className="order-facts">
       <Fact label="Pickup">{order.pickup_label}</Fact>
       <Fact label="Drop-off">{order.dropoff_label}</Fact>
-      <Fact label="Driver">{order.driver_id ? `${order.driver_id} ${driver?.name ?? ""}` : "None yet"}</Fact>
+      <Fact label="Driver">
+        {order.driver_id ? (
+          <>
+            <button type="button" className="link-btn" onClick={() => onOpenDriver(order.driver_id!)}>
+              {order.driver_id}
+            </button>{" "}
+            {driver?.name}
+          </>
+        ) : (
+          "None yet"
+        )}
+      </Fact>
       <Fact label="Deliver by">{formatSimClock(Date.parse(order.deadline))}</Fact>
       <Fact label="Expected">{order.eta ? formatSimClock(Date.parse(order.eta)) : "–"}</Fact>
       {order.delay_min > 0 && <Fact label="Delay">{`${Math.round(order.delay_min)} min`}</Fact>}

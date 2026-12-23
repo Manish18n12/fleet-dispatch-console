@@ -28,9 +28,11 @@ function sendBadGps(text) {
     const timer = setTimeout(() => fail(new Error("no reply on /ws/ingest")), 5000);
     socket.on("open", () => socket.send(text));
     socket.on("message", (data) => {
+      const reply = JSON.parse(data.toString());
+      if (reply.type === "control") return; // every simulator first hears who drives which driver
       clearTimeout(timer);
       socket.close();
-      done(JSON.parse(data.toString()));
+      done(reply);
     });
     socket.on("error", fail);
   });

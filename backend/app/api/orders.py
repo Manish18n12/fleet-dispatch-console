@@ -34,31 +34,40 @@ async def assign(order_id: OrderId, body: AssignRequest, request: Request) -> Js
         done = await assignment.assign_order(conn, state.roads, order_id, body.driver_id, body.source)
     if done.controller == "sim":  # after the commit: the driver must never hear about an offer that was undone
         await state.simulators.send_offer(done.order)
+    state.tabs.send_offer(done.order)  # a page that only looks at this driver sees it too
     return {"order": done.order, "assignment_id": done.assignment_id, "expires_at": iso(done.expires_at)}
 
 
 @router.post("/{order_id}/accept")
 async def accept(order_id: OrderId, body: DriverStep, request: Request) -> Json:
     async with request.app.state.pool.acquire() as conn:
-        return await assignment.accept_offer(conn, request.app.state.roads, order_id, body.driver_id, body.sim_ts)
+        order = await assignment.accept_offer(conn, request.app.state.roads, order_id, body.driver_id, body.sim_ts)
+    request.app.state.tabs.send_order(body.driver_id, order)
+    return order
 
 
 @router.post("/{order_id}/reject")
 async def reject(order_id: OrderId, body: DriverStep, request: Request) -> Json:
     async with request.app.state.pool.acquire() as conn:
-        return await assignment.reject_offer(conn, order_id, body.driver_id, body.sim_ts)
+        order = await assignment.reject_offer(conn, order_id, body.driver_id, body.sim_ts)
+    request.app.state.tabs.send_order(body.driver_id, order)
+    return order
 
 
 @router.post("/{order_id}/pickup")
 async def pickup(order_id: OrderId, body: DriverStep, request: Request) -> Json:
     async with request.app.state.pool.acquire() as conn:
-        return await orders.pick_up(conn, request.app.state.roads, order_id, body.driver_id, body.sim_ts)
+        order = await orders.pick_up(conn, request.app.state.roads, order_id, body.driver_id, body.sim_ts)
+    request.app.state.tabs.send_order(body.driver_id, order)
+    return order
 
 
 @router.post("/{order_id}/deliver")
 async def deliver(order_id: OrderId, body: DeliverRequest, request: Request) -> Json:
     async with request.app.state.pool.acquire() as conn:
-        return await orders.deliver(conn, order_id, body.driver_id, body.sim_ts, body.distance_m)
+        order = await orders.deliver(conn, order_id, body.driver_id, body.sim_ts, body.distance_m)
+    request.app.state.tabs.send_order(body.driver_id, order)
+    return order
 
 
 @router.post("/{order_id}/cancel")

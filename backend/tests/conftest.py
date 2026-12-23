@@ -15,6 +15,7 @@ from app.db.migrate import apply_migrations
 from app.db.seed import seed_if_empty
 from app.main import app
 from app.services.roads import Roads
+from tests.live_helpers import RESET
 from tests.order_helpers import Api, running_api
 
 ADMIN_URL = os.environ.get("TEST_DATABASE_URL", "postgresql://fleet:fleet@localhost:5433/fleet")
@@ -86,3 +87,10 @@ def client(test_db_url: str, roads: Roads, monkeypatch: pytest.MonkeyPatch) -> I
     monkeypatch.setattr(Roads, "load", lambda: roads)
     with TestClient(app) as test_client:
         yield test_client
+
+
+@pytest.fixture
+def fleet(client: TestClient) -> TestClient:
+    """The app after a reset with two drivers, D0001 and D0002."""
+    assert client.post("/api/admin/reset", json=RESET).json()["ok"] is True
+    return client

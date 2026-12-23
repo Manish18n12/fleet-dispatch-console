@@ -219,9 +219,9 @@ It stays as it is on delivery, so it can be compared with `delivered_sim`.
 | GET | `/api/zones/summary` | – | `[{zone_id, name, drivers: {free, offered, busy, offline}, orders: {created, assigned, picked_up, delivered, at_risk}}]` (`free`, `offered`, `busy` count online drivers only, so nobody is counted twice) | |
 | GET | `/api/drivers` | – | `[Driver]` (§2.1) | |
 | GET | `/api/drivers/{id}` | – | `Driver` + `current_order: Order\|null` | 404 |
-| GET | `/api/drivers/{id}/trail?minutes=30` | – | `{"driver_id", "from_sim", "to_sim", "line": GeoJSON LineString}` (sim time window, low-accuracy points left out; the line has no times per point) | 404, 422 if minutes not 1–120 |
-| GET | `/api/drivers/{id}/route` | – | `{"driver_id", "line": GeoJSON LineString\|null}` | 404 |
-| GET | `/api/route?from=lat,lng&to=lat,lng` | – | `{"line": GeoJSON LineString, "distance_m"}` (road path, used by a taken-over tab) | 422, 404 no path |
+| GET | `/api/drivers/{id}/trail?minutes=30` | – | `{"driver_id", "from_sim", "to_sim", "line": GeoJSON LineString\|null}` (sim time window, low-accuracy points left out; the line has no times per point; null with fewer than 2 points) | 404, 422 if minutes not 1–120 |
+| GET | `/api/drivers/{id}/route` | – | `{"driver_id", "line": GeoJSON LineString\|null}` (the part of `drivers.route` still ahead of the driver) | 404 |
+| GET | `/api/route?from=lat,lng&to=lat,lng` | – | `{"line": GeoJSON LineString, "distance_m", "duration_s"}` (road path and driving time with the speeds of §6.3, used by a taken-over tab, so it drives as fast as the ETA expects; starts at `from`, ends at `to`) | 422 `invalid_request` / `not_near_a_road` (more than 5 km from every crossing), 404 `no_path` |
 | GET | `/api/orders?status=…` | – | `[Order]` | |
 | POST | `/api/orders` | `OrderCreate` | `Order` (201) | 422 `invalid_request` / `deadline_passed` / `not_near_a_road` (more than 1 km from every road), 409 `scenario_ref_used` |
 | POST | `/api/orders/{id}/assign` | `{"driver_id", "source": "manual"\|"ai"\|"rule"}` | `{"order": Order, "assignment_id", "expires_at"}` | 404 `order_not_found` / `driver_not_found`, **409** `driver_not_free` / `driver_offline` / `order_not_open` |
@@ -360,7 +360,8 @@ Simulator → server:
 ```
 Server → simulator:
 ```jsonc
-{ "type": "control", "driver_id": "D0007", "controller": "human"|"sim", "loc": {…} }  // on "sim": resume from loc
+{ "type": "control", "driver_id": "D0007", "controller": "human"|"sim", "loc": {…} }  // on "sim": resume from loc.
+  // Also sent for every driver when a simulator connects, in case it missed a change. A repeat changes nothing.
 { "type": "offer", "order_id": "O00012", "driver_id": "D0001", "pickup": {…}, "dropoff": {…}, "expires_at": "…" }
 { "type": "offer_closed", "order_id": "O00012", "driver_id": "D0001", "result": "expired"|"cancelled" }
 ```
@@ -432,6 +433,12 @@ Tab → server, not queued:
 The server answers both with `control`. The tab stays in "releasing" until it hears `controller: "sim"` (in `control`
 or in a `hello`), and sends `release` again after a reconnect, so a lost message can't leave a driver with nobody driving.
 A dropped connection does **not** release the driver (that is the offline test). Only `release` does.
+A `release` while the driver has an accepted order is refused with `error` / `order_active`: the simulator could not finish
+that order. If an offer is still open at the release, the simulator gets it.
+If the server can't save an item (database down) it sends no ack and closes the connection, so the tab reconnects and
+sends the item again. An unknown driver is closed with code `4404`, and the tab does not try again.
+**Route.** For a taken-over driver the server sets `drivers.route` itself: to the pickup on accept, to the dropoff on
+pickup, empty after delivery.
 
 **One active tab per driver.** When a new tab sends `takeover`, the server sends the old tab
 `{"type": "replaced", "message": "This driver was taken over in another tab."}` and closes it with
@@ -471,11 +478,13 @@ Server → tab:
 { "type": "offer", "order_id": "O00012", "pickup": {…}, "dropoff": {…}, "deadline": "…", "expires_at": "…" }
 { "type": "offer_closed", "order_id": "O00012", "result": "expired"|"cancelled" }
 { "type": "order", "order": Order }               // ETA or status changed
-{ "type": "control", "controller": "human"|"sim" } // answer to takeover and release
+{ "type": "control", "controller": "human"|"sim", "last_seq": 56 } // answer to takeover and release
+  // The tab numbers its first item after this last_seq, not the one in hello: the old tab may have sent more since.
 { "type": "clock", "sim_now": "…", "speed": 10, "paused": false }  // as in §4.2; paused: no movement, sim_ts stands still
 ```
 `Order.offer` is null once the driver has accepted. Every handled item raises `last_seq`, also a `rejected` one, so it is
-never tried twice. A GPS point dropped by the checks (§4.1) is acked `applied`: the driver can do nothing about it.
+never tried twice. The one exception is `not_taken_over`: it does not raise `last_seq`, or a late message from an old tab
+could use up a number that the tab in charge needs, and that tab's step would be lost as a "duplicate". A GPS point dropped by the checks (§4.1) is acked `applied`: the driver can do nothing about it.
 A queued `accept` that arrives after `expires_at` is acked `rejected` with `offer_expired`.
 
 ---
