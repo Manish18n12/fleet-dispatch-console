@@ -4,7 +4,7 @@
 **Open pull requests, to merge in this order (nothing is merged by the AI tool):** `phase-1/orders`, `phase-1/driver-live`, then `phase-2/ai`, `phase-3/polish`, `phase-3/resilience`.
 **Next:** offline test, scale test, final README, review against the brief, demo video.
 
-**Blocked by:** nothing.
+**Blocked by:** the AI run with 11 drivers. Groq's free plan allows 100 requests a day for `openai/gpt-oss-120b` and all are used (read from its own error message at 13:46). The AI chose the first 27 drivers, then the rule had to choose 13, so `compare_11_drivers.json` is marked as **not fair** and is not a result yet. One request comes free about every 14 minutes, so it can be finished after about 17:00: `python scripts/compare_ai_vs_rule.py --drivers 11 --only ai`. The first 27 answers come from the cache.
 
 | When | What works now | Proof (command or file) |
 |---|---|---|
