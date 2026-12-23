@@ -1,5 +1,7 @@
 import type { LatLng, ZoneCollection } from "../contract";
 
+type Position = Zone["geometry"]["coordinates"][number][number];
+
 export type Zone = ZoneCollection["features"][number];
 
 export interface Bounds {
@@ -32,4 +34,22 @@ export function contains(zone: Zone, { lat, lng }: LatLng): boolean {
     });
   }
   return inside;
+}
+
+/** The lines between zones: every edge that two zones share, once. The outside of the whole area is left out. */
+export function sharedBorders({ features }: ZoneCollection): Position[][] {
+  const seen = new Map<string, number>();
+  const shared: Position[][] = [];
+  for (const [from, to] of features.flatMap(edgesOf)) {
+    // Neighbours run along the same edge in opposite directions.
+    const key = [from, to].map(String).sort().join(" ");
+    const count = (seen.get(key) ?? 0) + 1;
+    seen.set(key, count);
+    if (count === 2) shared.push([from, to]);
+  }
+  return shared;
+}
+
+function edgesOf({ geometry }: Zone): Position[][] {
+  return geometry.coordinates.flatMap((ring) => ring.slice(1).map((point, index) => [ring[index], point]));
 }

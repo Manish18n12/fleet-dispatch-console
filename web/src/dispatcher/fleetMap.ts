@@ -22,7 +22,7 @@ import { coveredEdges, fitPadding, moveMs } from "./mapFrame";
 import { roadsFirst } from "./streetStyle";
 import { TileRetry, type TileRef } from "./tileRetry";
 import { boardZoneId, ZoneBoards, type FreeByZone } from "./zoneBoards";
-import { boundsOf } from "./zoneGeometry";
+import { boundsOf, sharedBorders } from "./zoneGeometry";
 
 setWorkerUrl(workerUrl);
 
@@ -39,6 +39,8 @@ const PLAIN_STYLE: StyleSpecification = {
 };
 const CHENNAI: [number, number, number, number] = [80.17, 12.89, 80.32, 13.16];
 const ZONES = "fleet-zones";
+/** The sea, rivers and lakes in the street map style. */
+const WATER_LAYER = "water";
 const DRIVERS = "fleet-drivers";
 const DRIVER_LAYER = "fleet-driver-markers";
 const RING = "selected-ring";
@@ -79,6 +81,10 @@ function tileOf(event: StreetMapEvent): TileRef | null {
   if (!("tile" in event) || !event.tile) return null;
   const { key, canonical } = event.tile.tileID;
   return { sourceId: event.sourceId, key, canonical };
+}
+
+function borderLines(zones: ZoneCollection) {
+  return { type: "MultiLineString" as const, coordinates: sharedBorders(zones) };
 }
 
 /** Everything that touches MapLibre. React only creates it, hands it data and destroys it. */
@@ -161,7 +167,7 @@ export class FleetMap {
 
   setZones(zones: ZoneCollection): void {
     this.zones = zones;
-    this.source(ZONES)?.setData(zones).catch(ignoreRemovedSource);
+    this.source(ZONES)?.setData(borderLines(zones)).catch(ignoreRemovedSource);
     this.boards.setZones(zones);
     this.fitFirstZones(zones);
   }
@@ -296,21 +302,19 @@ export class FleetMap {
 
   private addOverlay(): void {
     this.driversBusy = false; // an update the old style was preparing is gone with it
-    this.map.addSource(ZONES, { type: "geojson", data: this.zones });
+    this.map.addSource(ZONES, { type: "geojson", data: borderLines(this.zones) });
     this.map.addSource(DRIVERS, { type: "geojson", data: this.drivers });
-    // Quiet on purpose: the drivers must stand out, not the boxes.
-    this.map.addLayer({
-      id: "fleet-zone-fill",
-      type: "fill",
-      source: ZONES,
-      paint: { "fill-color": PALETTE.slate, "fill-opacity": 0.04 },
-    });
-    this.map.addLayer({
-      id: "fleet-zone-line",
-      type: "line",
-      source: ZONES,
-      paint: { "line-color": PALETTE["zone-line"], "line-width": 1 },
-    });
+    // Quiet on purpose, and under the water of the street map, so a line ends where the sea begins.
+    const water = this.map.getLayer(WATER_LAYER) ? WATER_LAYER : undefined;
+    this.map.addLayer(
+      {
+        id: "fleet-zone-line",
+        type: "line",
+        source: ZONES,
+        paint: { "line-color": PALETTE["zone-line"], "line-width": 1 },
+      },
+      water,
+    );
     this.addDriverLines();
     for (const name of DRAW_ORDER) {
       this.map.addImage(name, drawMarker(MARKERS[name]), { pixelRatio: MARKER_PIXEL_RATIO });

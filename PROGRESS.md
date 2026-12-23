@@ -1,10 +1,8 @@
 # Progress
 
-**Now:** Phase 1 works end to end (branch `phase-1/driver-live`). A person can take over any driver in a browser tab and do a whole order. Open pull requests: `phase-1/orders` (waits until Manish has understood the assignment code), then `phase-1/driver-live` on top of it.
-**Next (Wed, in this order):**
-1. Merge both pull requests.
-2. Phase 2: wire the AI: `road_eta`, copilot, suggestions, problem notes to incidents, cache volume (`LLM_CACHE_DIR`). Needs a free key in `.env` for the first live call.
-3. Phase 3: offline mode and dispatcher reconnect checked in a real browser, then AI against rule, then the scale test.
+**Now:** Phase 1 and Phase 2 work end to end. Phase 3 is being tested on branch `phase-3/resilience`.
+**Open pull requests, to merge in this order (nothing is merged by the AI tool):** `phase-1/orders`, `phase-1/driver-live`, then `phase-2/ai`, `phase-3/polish`, `phase-3/resilience`.
+**Next:** offline test, scale test, final README, review against the brief, demo video.
 
 **Blocked by:** nothing.
 
@@ -32,6 +30,11 @@
 | Wed 23 Dec 10:17 | Click a driver: route and the last 30 minutes on real roads. Zone view with drivers and orders; same numbers as `/api/zones/summary` | `docs/screenshots/driver/10-…png`, `6b-zone-view.png`; `backend/tests/test_drivers_api.py` |
 | Wed 23 Dec 10:12 | Latency measured again on this code, 50 drivers, 10x, 5 minutes: p50 223 ms, p95 342 ms, max 377 ms, 14,408 samples (before: p95 261 ms) | `docs/results/latency.json` |
 | Wed 23 Dec 10:08 | Review of all of Phase 1: no serious problem, 5 medium ones, all fixed with tests. All tests: backend 382, simulator 59, web 204 | commit "Fix what the Phase 1 review found" |
+| Wed 23 Dec 12:49 | Phase 2 review: serious findings fixed, each with a test: a false "nobody will be late", a late voice note that delayed the wrong order, offers that could run out only in the AI run | commit "Fix what the Phase 2 review found"; tests: backend 466, simulator 64, web 215 |
+| Wed 23 Dec 13:22 | New look: the map fills the window, panels float over it, top 3 first, "Order 2" instead of O00002 | `docs/screenshots/polish/` (taken with a fake server); web 247 tests |
+| Wed 23 Dec 13:40 | AI against rule, 40 orders, 10 drivers: **equal**, 14 of 40 on time, 670.1 km each. The AI chose all 40 drivers itself; only 14 decisions had a choice, and it took the nearest driver every time | `python scripts/compare_ai_vs_rule.py` → `docs/results/compare.json` |
+| Wed 23 Dec 13:41 | 11 drivers chosen for a second comparison, from rule runs only, committed before the AI run | commit 30df149, `docs/results/choose_drivers.json` |
+| Wed 23 Dec 13:45 | Zone borders: only thin lines between zones, each ends at the coast | `web/src/dispatcher/zoneGeometry.test.ts`; seen on the real stack |
 
 ## Choices made without asking (Wed night)
 - Zones are four full-width strips, so the OMR strip also holds roads west of the real OMR (DECISIONS.md 12).
@@ -43,9 +46,16 @@
 - Two unused files were removed (`web/src/HealthBanner.tsx`, `web/src/useHealth.ts`): the map page shows the connection itself.
 - `test_skeleton.py` checks the seed data in the test database now, because live drivers drive outside the zones. The checks are the same.
 
+## Choices made without asking (Wed afternoon)
+- Phase 3 is one stack of branches: polish on top of `phase-2/ai`, resilience on top of polish.
+- The comparison does not wait for real seconds any more. All 40 orders came out the same as in the 18-minute run.
+- The zone lines lie under the water of the street map, so no coast line had to be drawn by hand. They are hidden where they cross a lake.
+
 ## Known gaps
-- A problem note from the driver page is refused with a clear message until incidents exist (Phase 2).
-- No real LLM was ever called. How often true answers get refused, and the switch from Groq to Gemini in the middle of a question, are unknown.
+- Three real copilot answers were checked: one was right, two were refused (one of them wrongly, fixed since). How often a true answer gets refused is not measured.
+- The real AI has not been asked with the short name "Order 2"; the rule fallback understands it (tested).
+- The first AI run of the comparison had no answer for the first 3 orders. The times fit a limit of 8 seconds per call while Groq was slow, but the server log was deleted, so this is not proven. The limit is 60 s in the comparison now, the simulator asks again, and warnings are saved with the result.
+- One driver page test ("queues while the server is down") failed once and passed in every run since.
 - Not tested with a screen reader or in real sunlight.
 - Not tested: Firefox and Safari, a real phone and microphone, a tab hidden for a long time, a fresh clone.
 - The road graph has main roads only (DECISIONS.md 6).
