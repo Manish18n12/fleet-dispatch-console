@@ -93,7 +93,7 @@ Key technical choices, what else we considered, and what we gave up. Newest at t
 ### 8. Save first, then broadcast
 - **Chosen:** one transaction per GPS batch (check, update `drivers`, add `location_history`), then the points go to the pages in one group every 250 ms.
 - **Considered:** broadcast first and save in the background.
-- **Trade-off:** a slow database makes the map late. In return the map never shows a position the database lost, and the checks always use the true last position. With 50 drivers p95 is 261 ms. The scale test will show when this stops being enough.
+- **Trade-off:** a slow database makes the map late. In return the map never shows a position the database lost, and the checks always use the true last position. With 50 drivers p95 is 267 ms. It is enough up to 6,400 drivers (decision 29).
 
 ### 9. What "latency" means here
 - **Chosen:** time from the simulator writing the message to the browser receiving it, for every point (`docs/results/latency.json`). The dot starts moving at once and slides for 1.25 s, so it is fully at the new place about 1.5 s after sending at p95, inside the 2 s target.
@@ -225,3 +225,9 @@ Key technical choices, what else we considered, and what we gave up. Newest at t
 - **What we would change, in this order:** (1) split a batch by driver over 4 connections: the order per driver stays right and more cores do work; (2) send the live position first and save the history in the background, which risks losing a second of history after a crash; (3) several servers with Redis pub/sub between them. We did not build these, because the brief asks for 50 drivers.
 - **A mistake in our own test:** it first reported 369 and 740 lost positions. They were not lost. The server sends every 0.25 s and keeps only the newest position of each driver, so when two batches come close together the older one is replaced on purpose. The server now counts these (`replaced`), the numbers matched exactly, and a real loss makes the step fail.
 - **Limit of this test:** everything ran on one laptop. The drivers had no orders, so it measures GPS and the live map, not dispatching.
+
+### 30. A true ID in a false sentence (found in the last review)
+- **Problem:** the copilot's check proved that every ID is real, but not that the sentence is true. "O00012 will be on time" passed for an order that will be late.
+- **Chosen:** the check now also compares what a sentence says about an ID with the tool results: late or on time, delivered or picked up, and which driver has which order.
+- **Trade-off:** it knows these kinds of sentences, not all of English. A false sentence written in a very unusual way can still pass. The facts on the page (order list, map) never come from the AI.
+- **Known limit of the delay:** a driver reports 15 minutes before the pickup. The new time counts them again after the pickup, so it can be too late by the part already lost. Too late is safer than too early for a warning.

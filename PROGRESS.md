@@ -1,8 +1,8 @@
 # Progress
 
-**Now:** Phase 1 and Phase 2 work end to end. Phase 3 is being tested on branch `phase-3/resilience`.
+**Now:** all three phases work end to end on branch `phase-3/resilience`. Every required measurement is done.
 **Open pull requests, to merge in this order (nothing is merged by the AI tool):** `phase-1/orders`, `phase-1/driver-live`, then `phase-2/ai`, `phase-3/polish`, `phase-3/resilience`.
-**Next:** offline test, scale test, final README, review against the brief, demo video.
+**Next:** final screenshots, test from a fresh clone, demo video.
 
 **Blocked by:** nothing. The Groq run with 11 drivers ended without quota and is marked as not valid; Gemini runs both comparisons instead (decision 28).
 
@@ -52,6 +52,8 @@
 | Wed 23 Dec 16:21 | AI against rule with Gemini, 40 own decisions in each run. 10 drivers: rule 14 on time, Groq 14, Gemini 13. 11 drivers: rule 19, Gemini 19. The AI does not win; why is in the files | `docs/results/compare.json`, `compare_11_drivers.json` |
 | Wed 23 Dec 16:22 | Scale test counted "lost" positions that were only replaced by a newer one. The server counts them now, and every real loss is a failure | `backend/tests/test_load.py` |
 | Wed 23 Dec 16:36 | Scale test until it broke: 6,400 drivers work (p95 1.0 s), 9,600 do not (p95 10.2 s). Saving GPS breaks first. 0 messages lost | `docs/results/scale.json` |
+| Wed 23 Dec 16:43 | Latency measured again with the new design: p50 125, p95 267, max 338 ms | `docs/results/latency.json` |
+| Wed 23 Dec 16:45 | Review against the brief: nothing serious, 5 medium. Fixed: a copilot answer may not say something false about a real order, a comparison run no longer deletes the others, README steps and numbers | `backend/tests/ai/test_ai_guard.py` |
 
 ## Choices made without asking (Wed afternoon)
 - Phase 3 is one stack of branches: polish on top of `phase-2/ai`, resilience on top of polish.

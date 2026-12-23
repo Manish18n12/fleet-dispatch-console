@@ -124,10 +124,12 @@ async function waitForDrivers(count) {
 /** The backend may still be working through its backlog when the simulator has finished. */
 async function settledLoad() {
   let load = await (await fetch("http://localhost:8000/api/admin/load")).json();
-  for (let i = 0; i < 30; i += 1) {
+  let same = 0;
+  for (let i = 0; i < 60; i += 1) {
     await wait(1000);
     const next = await (await fetch("http://localhost:8000/api/admin/load")).json();
-    if (next.points_received === load.points_received) return next;
+    same = next.points_received === load.points_received ? same + 1 : 0;
+    if (same === 3) return next; // one big batch alone can take more than a second
     load = next;
   }
   return load;
@@ -162,6 +164,7 @@ function judge({ startedAt, drivers, inPage, heard, cpu, summary, load, pageErro
   if (step.errors.length) why.push(`errors: ${step.errors[0].slice(0, 160)}`);
   if (step.listener_closed) why.push("the server closed a slow connection");
   if (step.lost_to_page !== 0) why.push(`${step.lost_to_page} positions never reached the page`);
+  if (step.refused) why.push(`the server refused ${step.refused} points`);
   if (step.page_closed) why.push("the page lost its connection");
   if (step.lost_to_server > 0) why.push(`${step.lost_to_server} points never reached the server`);
   return { ...step, failed_because: why };

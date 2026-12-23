@@ -44,7 +44,7 @@ def main() -> int:
         save(file, {**read_result(file), "why": args.why})
         return 0
 
-    result = {} if "rule" in args.runs else read_result(file)  # a new rule run starts a new comparison
+    result = read_result(file)  # a new run replaces only the old run of the same model
     try:
         for mode in args.runs:
             compose(["up", "-d", "--wait", "backend"], run_env(mode))
@@ -179,12 +179,14 @@ def order_row(order: dict, run_end: datetime) -> dict:
 
 def with_run(result: dict, mode: str, drivers: int, run: dict) -> dict:
     scenario = json.loads((ROOT / "simulator" / "scenarios" / f"{SCENARIO}.json").read_text(encoding="utf-8"))
+    old = result.get("runs", {}).get(mode, {})
+    same_numbers = all(old.get(key) == run.get(key) for key in CHOICE_KEYS)
     return {
         "run_at": now(),
         "scenario": SCENARIO, "seed": scenario["seed"],
         "drivers": drivers, "orders": len(scenario["orders"]),
         "runs": {**result.get("runs", {}), mode: run},
-        "why": None,  # an old explanation does not belong to new numbers
+        "why": result.get("why") if same_numbers else None,  # an old explanation does not belong to new numbers
     }
 
 

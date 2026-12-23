@@ -214,6 +214,44 @@ ORDER = {"id": "O00012", "driver_id": "D0007", "status": "assigned", "deadline":
          "pickup_label": "100 Feet Road", "dropoff_label": "Velachery Main Road"}
 
 
+ORDER_12 = ORDER | {"at_risk": True, "delivered_sim": None}
+ORDER_14 = ORDER_12 | {"id": "O00014", "at_risk": False, "driver_id": "D0009", "status": "picked_up"}
+CAME_LATE = ORDER_12 | {"at_risk": False, "status": "delivered", "delivered_sim": "2026-12-23T14:42:00+05:30"}
+
+
+@pytest.mark.parametrize(
+    ("results", "answer", "is_true"),
+    [
+        ([AT_RISK], "O00012 will be on time.", False),
+        ([AT_RISK], "O00012 will not be late.", False),
+        ([AT_RISK], "O00012 won't miss its deadline.", False),
+        ([AT_RISK], "O00012 and O00015 will be on time.", False),
+        ([AT_RISK], "D0007 will be on time.", False),
+        ([AT_RISK], "O00012 and O00015 will miss their deadline.", True),
+        ([AT_RISK], "D0007 will deliver O00012 late.", True),
+        ([AT_RISK], "O00012 will not be on time.", True),
+        ([ORDER_12, ORDER_14], "O00012 will be late, O00014 will be on time.", True),
+        ([ORDER_12, ORDER_14], "O00012 will be on time, O00014 will be late.", False),
+        ([ORDER_14], "O00014 is at risk.", False),
+        ([ORDER_12], "O00012 is delivered.", False),
+        ([ORDER_12], "O00012 has been picked up.", False),
+        ([ORDER_14], "O00014 is picked up.", True),
+        ([CAME_LATE], "O00012 was delivered late.", True),
+        ([CAME_LATE], "O00012 was delivered on time.", False),
+        ([DRIVERS], "D0009 has O00012.", False),
+        ([DRIVERS], "D0009 (Bala S) is carrying order O00012.", False),
+        ([DRIVERS], "D0007 (Arun K) has O00012.", True),
+        ([AT_RISK, DRIVERS], "O00012 is assigned to D0009.", False),
+        ([AT_RISK, DRIVERS], "O00012 (D0009) will be late.", False),
+        ([AT_RISK, DRIVERS], "O00012 (D0007) will be late.", True),
+        ([AT_RISK, DRIVERS], "D0009 has O00015.", False),  # O00015 has no driver
+    ],
+)
+def test_a_real_id_in_a_false_sentence_is_caught(results, answer, is_true):
+    checked = check_answer(answer, new_facts(*results))
+    assert (checked.problems == []) is is_true, checked.problems
+
+
 @pytest.mark.parametrize(
     ("results", "answer", "is_true"),
     [

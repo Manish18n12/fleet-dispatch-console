@@ -80,6 +80,19 @@ NOBODY_LATE = re.compile(
     r"\b(?:no|none|nobody|no one|0 (?:orders?|drivers?)|not any|isn't any|aren't any)\b.*\b(?:late|miss|delayed|at risk)\b"
     r"|\b(?:all|every|everyone|everything|each)\b.*\b(?:on time|in time)\b", re.IGNORECASE)
 IS_STATE = re.compile(r"\b(D\d{4,5})(?: \([^)]*\))? is (?:currently |now |still )?(free|busy|offered|offline)\b", re.IGNORECASE)
+# What a sentence says about the ID in front of it. "Delayed" is left out: a delayed order can still be on time.
+ON_TIME = re.compile(r"\b(?:on|in) time\b", re.IGNORECASE)
+LATE = re.compile(r"\b(?:late|miss(?:es|ed)?|at risk)\b", re.IGNORECASE)
+NOT = re.compile(r"\b(?:not|never|cannot|no longer|unlikely)\b|n't\b", re.IGNORECASE)
+IS_DONE = re.compile(r"^(?: \([^)]*\))? (?:is|are|was|were|has been|have been) (?:already |now |both )?(delivered|picked up)\b", re.IGNORECASE)
+ONLY_JOINS = re.compile(r"^(?: \([^)]*\)|[ ,&]|and|or|both|orders?|drivers?)*$", re.IGNORECASE)
+CLAIM_END = re.compile(r";|\bbut\b|\bwhile\b|\bwhereas\b", re.IGNORECASE)
+IN_BRACKETS = r"(?: \((?![^)]*[DO]\d{4})[^)]*\))?"
+DRIVER_HAS_ORDER = re.compile(
+    rf"\b(D\d{{4,5}}){IN_BRACKETS} (?:\(|(?:has|carries|is (?:carrying|delivering|assigned to|on)) )(?:order )?(O\d{{5}})", re.IGNORECASE)
+ORDER_OF_DRIVER = re.compile(
+    rf"\b(O\d{{5}}){IN_BRACKETS} (?:\(|(?:(?:is|was) )?(?:assigned to|with|carried by|delivered by|picked up by) |belongs to )(?:driver )?(D\d{{4,5}})",
+    re.IGNORECASE)
 # All that can be said when a lookup found nothing, or when only the list of zones was read.
 NOT_FOUND_WORDS = set("""that this the driver order was is not found i could couldn't cannot can't find it no such
  exists exist does doesn't in live data sorry there with id""".split())
@@ -110,7 +123,7 @@ def check_answer(answer: str, facts: Facts) -> CheckedAnswer:
     for place in sorted(facts.places, key=len, reverse=True):  # "100 Feet Road" is neither a number nor a person
         without_roads = without_roads.replace(place, "")
     for sentence in SENTENCE_END.split(without_roads):
-        problems += _false_all_clear(sentence, facts)
+        problems += _false_all_clear(sentence, facts) + _false_claims(sentence, facts)
         problems += _unknown_numbers(sentence, facts) + _unknown_people(sentence, facts) + _no_data(sentence, facts)
     zones = zone_ids | {zone_id for zone_id, name in facts.zones.items() if name.lower() in text.lower()}
     return CheckedAnswer(
@@ -169,6 +182,31 @@ def _false_all_clear(sentence: str, facts: Facts) -> list[str]:
     if (named or facts.zones.keys()) & facts.late_zones:
         return ["there are late orders"]
     return ["late orders of that zone were not read"] if named - facts.late_checked else []
+
+
+def _false_claims(sentence: str, facts: Facts) -> list[str]:
+    """A real ID in a false sentence: "O00012 will be on time", "O00012 is delivered", "D0009 has O00012"."""
+    pairs = [(m[2], m[1]) for m in DRIVER_HAS_ORDER.finditer(sentence)] + ORDER_OF_DRIVER.findall(sentence)
+    problems = [f"{order} is not with {driver}" for order, driver in pairs if facts.order_driver.get(order, driver) != driver]
+    found = list(ANY_ID.finditer(sentence))
+    ends = [match.start() for match in found[1:]] + [len(sentence)]
+    claim = ""
+    for match, end in reversed(list(zip(found, ends))):
+        own = CLAIM_END.split(sentence[match.end() : end])[0]
+        claim = claim if ONLY_JOINS.match(own) else own  # "O00012 and O00015 will be late" speaks about both
+        if _is_false(match[0], claim, facts):
+            problems.append(f"not true for {match[0]}: {claim.strip()}")
+    return problems
+
+
+def _is_false(some_id: str, claim: str, facts: Facts) -> bool:
+    done, status = IS_DONE.match(claim), facts.order_status.get(some_id)
+    if done and status and status not in {"delivered", done[1].lower().replace(" ", "_")}:
+        return True
+    says_on_time, says_late = bool(ON_TIME.search(claim)), bool(LATE.search(claim))
+    if some_id not in facts.late or says_on_time == says_late:
+        return False
+    return (says_late != bool(NOT.search(claim))) != facts.late[some_id]
 
 
 def _no_data(sentence: str, facts: Facts) -> list[str]:

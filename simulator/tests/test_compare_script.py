@@ -3,7 +3,7 @@ import sys
 from pathlib import Path
 
 sys.path.append(str(Path(__file__).resolve().parents[2] / "scripts"))
-from compare_ai_vs_rule import MODELS, find_problems, run_env, score  # noqa: E402
+from compare_ai_vs_rule import MODELS, find_problems, run_env, score, with_run  # noqa: E402
 
 
 def order(number, delivered, deadline="2026-12-23T10:00:00+05:30"):
@@ -45,3 +45,11 @@ def test_a_run_is_only_fair_when_the_right_one_chose_every_driver():
 def test_the_backend_may_use_only_the_model_of_the_run():
     env = run_env("gemini")
     assert (env["LLM_PROVIDERS"], env["GEMINI_MODEL"]) == ("gemini", MODELS["gemini"]) and "GROQ_MODEL" not in env
+
+
+def test_a_new_run_replaces_only_its_own_model_and_keeps_a_why_that_still_fits():
+    run = {"on_time": 14, "late": 26, "total_km": 670.1, "avg_late_min": 14.9, "with_a_choice": 14, "problems": []}
+    old = {"runs": {"rule": run, "gemini": run | {"on_time": 13}}, "why": "Because."}
+    again = with_run(old, "rule", 10, dict(run))
+    assert (again["runs"], again["why"]) == (old["runs"], "Because.")
+    assert with_run(old, "rule", 10, run | {"on_time": 15})["why"] is None
