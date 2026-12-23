@@ -60,3 +60,12 @@ it("forgets missing tiles and planned retries", () => {
   expect(onStatus.mock.calls).toEqual([["ready"]]);
   failAndWaitForRetry(1000);
 });
+
+it("stays failed when the list of tiles did not load, until the map is loaded again", () => {
+  retry.sourceFailed();
+  retry.tileLoaded(B); // from another source
+  expect(onStatus.mock.calls).toEqual([["failed"]]);
+  retry.forget();
+  retry.tileLoaded(A);
+  expect(onStatus).toHaveBeenLastCalledWith("ready");
+});

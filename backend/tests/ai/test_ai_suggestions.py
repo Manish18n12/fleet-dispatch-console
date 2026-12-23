@@ -108,7 +108,8 @@ async def test_features_count_waiting_orders_and_active_incidents(pool, fake, fl
     [
         ranking(("D0050", "Not a candidate.")),
         ranking(("D0001", "a"), ("D0001", "b")),
-        ranking(("D0001", "a"), ("D0002", "b"), ("D0003", "c"), ("D0004", "d")),
+        ranking(("D0001", "a"), ("D0002", "b"), ("D0003", "c"), ("D0050", "Not a candidate.")),
+        ranking(("D0001", "a"), ("D0002", "b"), ("D0003", "c"), ("D0001", "d")),
         {"ranking": []},
         {"ranking": [{"driver_id": "D0001"}]},
         ranking(("D0001", "a")) | {"note": "extra"},
@@ -173,6 +174,15 @@ async def test_model_names_the_one_that_really_answered(pool, fake, fleet, reply
         result = await suggest_drivers(pool, client, straight_road, order_id, "ai")
         assert (result.source, result.model) == ("llm", "gemini-3.5-flash-lite")
     assert fake.hosts() == ["groq", "gemini"]
+
+
+@pytest.mark.asyncio
+async def test_the_first_three_count_when_the_ai_ranks_every_driver(pool, fake, fleet, reply_with):
+    """Gemini does this although it is asked for 3."""
+    await line_up(fleet, 4)
+    fake.script(reply_with["json"](ranking(("D0004", "a"), ("D0002", "b"), ("D0001", "c"), ("D0003", "d"))))
+    result = await suggest_drivers(pool, fake.client(), straight_road, await fleet.order(), "ai")
+    assert (result.source, [s.driver_id for s in result.suggestions]) == ("llm", ["D0004", "D0002", "D0001"])
 
 
 def test_reason_may_name_another_candidate():

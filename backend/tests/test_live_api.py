@@ -13,9 +13,11 @@ from fastapi.testclient import TestClient
 from starlette.testclient import WebSocketTestSession
 from starlette.websockets import WebSocketDisconnect
 
+from app.services.load import LoadMeter
 from app.ws import hub as hub_module
 from app.ws.hub import DispatchHub
 from tests.live_helpers import DRIVERS, RESET, START, add_event, assign, clock, gps, new_order, read_until, run_sql, simulator
+
 
 def test_zones_are_geojson(client: TestClient) -> None:
     body = client.get("/api/zones").json()
@@ -184,7 +186,7 @@ async def wait_until(done: Callable[[], bool]) -> None:
 async def test_an_event_that_commits_while_the_snapshot_is_read_arrives_exactly_once(
     pool: asyncpg.Pool, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    hub, page = DispatchHub(pool), FakePage()
+    hub, page = DispatchHub(pool, LoadMeter()), FakePage()
     insert = "INSERT INTO events (type, payload) VALUES ('order.created', '{}') RETURNING event_id"
     committed: list[int] = []
     real_read = hub_module.read_dispatch_state
@@ -210,7 +212,7 @@ async def test_an_event_that_commits_while_the_snapshot_is_read_arrives_exactly_
 
 @pytest.mark.asyncio
 async def test_a_page_that_stops_reading_is_closed_and_others_go_on(pool: asyncpg.Pool) -> None:
-    hub, stuck, good = DispatchHub(pool), FakePage(stuck=True), FakePage()
+    hub, stuck, good = DispatchHub(pool, LoadMeter()), FakePage(stuck=True), FakePage()
     serving = [asyncio.create_task(hub.serve(page, None)) for page in (stuck, good)]
     await wait_until(lambda: len(good.sent) == 2)
     for _ in range(hub_module.MAX_UNSENT + 5):
@@ -224,7 +226,7 @@ async def test_a_page_that_stops_reading_is_closed_and_others_go_on(pool: asyncp
 
 @pytest.mark.asyncio
 async def test_a_burst_of_events_does_not_close_a_healthy_page(pool: asyncpg.Pool) -> None:
-    hub, page = DispatchHub(pool), FakePage()
+    hub, page = DispatchHub(pool, LoadMeter()), FakePage()
     serving = asyncio.create_task(hub.serve(page, None))
     await wait_until(lambda: len(page.sent) == 2)
     await pool.execute("INSERT INTO events (type, payload) SELECT 'order.created', '{}' FROM generate_series(1, 400)")

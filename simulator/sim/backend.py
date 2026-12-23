@@ -3,6 +3,7 @@ import asyncio
 import json
 import sys
 import time
+from datetime import datetime
 from typing import Any, Protocol
 
 import httpx
@@ -12,6 +13,7 @@ from websockets.exceptions import ConnectionClosed, WebSocketException
 RETRY_S = 3.0
 REPLACED_RUN_CODE = 4002  # close code: another run was started after ours (CONTRACTS.md §0, "Runs")
 REST_TIMEOUT_S = 15.0
+CLOCK_WAIT_S = 10.0
 SUGGESTIONS_TIMEOUT_S = 200.0  # in the comparison the backend may wait for the free AI quota
 
 
@@ -40,6 +42,7 @@ class Backend(Protocol):
     async def stop(self) -> None: ...
     async def send_ws(self, message: dict) -> None: ...
     def poll_messages(self) -> list[dict]: ...
+    async def wait_for_clock(self, sim_now: str) -> None: ...
     async def create_order(self, body: dict) -> dict: ...
     async def suggestions(self, order_id: str, mode: str) -> dict: ...
     async def assign(self, order_id: str, driver_id: str, source: str) -> dict: ...
@@ -139,6 +142,16 @@ class HttpBackend:
     def poll_messages(self) -> list[dict]:
         messages, self._inbox = self._inbox, []
         return messages
+
+    async def wait_for_clock(self, sim_now: str) -> None:
+        """Until the backend has saved this clock. The socket has no replies, so ask /health."""
+        wanted, end = datetime.fromisoformat(sim_now), time.monotonic() + CLOCK_WAIT_S
+        while time.monotonic() < end:
+            saved = (await self._request("GET", "/health")).get("sim_now")
+            if saved and datetime.fromisoformat(saved) >= wanted:
+                return
+            await asyncio.sleep(0.005)
+        log(f"The backend has not saved the clock {sim_now} after {CLOCK_WAIT_S:.0f} s; going on.")
 
     # --- REST -------------------------------------------------------------------------------
 

@@ -16,13 +16,15 @@ import type { Incident, LatLng, LineString, ZoneCollection } from "../contract";
 import { PALETTE } from "../palette";
 import { prefersReducedMotion } from "../reducedMotion";
 import { MARKER_GRID, MARKERS, SELECTED_RING, type MarkerName, type ShapePart } from "../shapes";
+import type { Point } from "geojson";
 import type { DriverFeatures } from "./fleet";
 import { INCIDENT_WORDS } from "./incidentStore";
 import { coveredEdges, fitPadding, moveMs } from "./mapFrame";
+import { nearestTo } from "./nearest";
 import { roadsFirst } from "./streetStyle";
 import { TileRetry, type TileRef } from "./tileRetry";
 import { boardZoneId, ZoneBoards, type FreeByZone } from "./zoneBoards";
-import { boundsOf } from "./zoneGeometry";
+import { boundsOf, sharedBorders } from "./zoneGeometry";
 
 setWorkerUrl(workerUrl);
 
@@ -39,6 +41,8 @@ const PLAIN_STYLE: StyleSpecification = {
 };
 const CHENNAI: [number, number, number, number] = [80.17, 12.89, 80.32, 13.16];
 const ZONES = "fleet-zones";
+/** The sea, rivers and lakes in the street map style. */
+const WATER_LAYER = "water";
 const DRIVERS = "fleet-drivers";
 const DRIVER_LAYER = "fleet-driver-markers";
 const RING = "selected-ring";
@@ -81,6 +85,10 @@ function tileOf(event: StreetMapEvent): TileRef | null {
   return { sourceId: event.sourceId, key, canonical };
 }
 
+function borderLines(zones: ZoneCollection) {
+  return { type: "MultiLineString" as const, coordinates: sharedBorders(zones) };
+}
+
 /** Everything that touches MapLibre. React only creates it, hands it data and destroys it. */
 export class FleetMap {
   private map: MapLibreMap;
@@ -91,6 +99,7 @@ export class FleetMap {
   private lines: MapLines = { route: null, trail: null };
   private basemapRequest: AbortController | null = null;
   private tileRetry: TileRetry;
+  private basemapFailed = false;
   private pins: Marker[] = [];
   private incidents: Marker[] = [];
   private zoneArea: [[number, number], [number, number]] | null = null;
@@ -100,7 +109,7 @@ export class FleetMap {
 
   constructor(
     container: HTMLElement,
-    private onBasemap: (status: BasemapStatus) => void,
+    private showBasemap: (status: BasemapStatus) => void,
     onClick: MapClick,
   ) {
     this.map = new MapLibreMap({
@@ -135,10 +144,20 @@ export class FleetMap {
     this.map.on("style.load", () => this.addOverlay());
     this.tileRetry = new TileRetry(({ sourceId, canonical }) => {
       if (this.map.getSource(sourceId)) this.map.refreshTiles(sourceId, [canonical]);
-    }, onBasemap);
+    }, this.onBasemap);
     this.watchTiles();
+    window.addEventListener("online", this.loadMissingBasemap);
     void this.loadBasemap();
   }
+
+  private onBasemap = (status: BasemapStatus): void => {
+    this.basemapFailed = status === "failed";
+    this.showBasemap(status);
+  };
+
+  private loadMissingBasemap = (): void => {
+    if (this.basemapFailed) void this.loadBasemap();
+  };
 
   async loadBasemap(): Promise<void> {
     this.basemapRequest?.abort();
@@ -161,7 +180,7 @@ export class FleetMap {
 
   setZones(zones: ZoneCollection): void {
     this.zones = zones;
-    this.source(ZONES)?.setData(zones).catch(ignoreRemovedSource);
+    this.source(ZONES)?.setData(borderLines(zones)).catch(ignoreRemovedSource);
     this.boards.setZones(zones);
     this.fitFirstZones(zones);
   }
@@ -214,6 +233,7 @@ export class FleetMap {
   }
 
   destroy(): void {
+    window.removeEventListener("online", this.loadMissingBasemap);
     const request = this.basemapRequest;
     this.basemapRequest = null;
     request?.abort();
@@ -240,14 +260,18 @@ export class FleetMap {
 
   private driverAt({ x, y }: { x: number; y: number }): string | null {
     if (!this.map.getLayer(DRIVER_LAYER)) return null;
-    const [hit] = this.map.queryRenderedFeatures(
+    const hits = this.map.queryRenderedFeatures(
       [
         [x - HIT_PX, y - HIT_PX],
         [x + HIT_PX, y + HIT_PX],
       ],
       { layers: [DRIVER_LAYER] },
     );
-    return hit ? String(hit.properties.id) : null;
+    const places = hits.map(({ geometry, properties }) => ({
+      id: String(properties.id),
+      ...this.map.project((geometry as Point).coordinates as [number, number]),
+    }));
+    return nearestTo({ x, y }, places)?.id ?? null;
   }
 
   private source(id: string): GeoJSONSource | undefined {
@@ -259,7 +283,7 @@ export class FleetMap {
       if (!isStreetMapEvent(event)) return console.error(event.error);
       const tile = tileOf(event);
       if (tile) this.tileRetry.tileFailed(tile);
-      else this.onBasemap("failed");
+      else this.tileRetry.sourceFailed();
     });
     this.map.on("sourcedata", (event) => {
       const tile = isStreetMapEvent(event) && tileOf(event);
@@ -296,21 +320,19 @@ export class FleetMap {
 
   private addOverlay(): void {
     this.driversBusy = false; // an update the old style was preparing is gone with it
-    this.map.addSource(ZONES, { type: "geojson", data: this.zones });
+    this.map.addSource(ZONES, { type: "geojson", data: borderLines(this.zones) });
     this.map.addSource(DRIVERS, { type: "geojson", data: this.drivers });
-    // Quiet on purpose: the drivers must stand out, not the boxes.
-    this.map.addLayer({
-      id: "fleet-zone-fill",
-      type: "fill",
-      source: ZONES,
-      paint: { "fill-color": PALETTE.slate, "fill-opacity": 0.04 },
-    });
-    this.map.addLayer({
-      id: "fleet-zone-line",
-      type: "line",
-      source: ZONES,
-      paint: { "line-color": PALETTE["zone-line"], "line-width": 1 },
-    });
+    // Quiet on purpose, and under the water of the street map, so a line ends where the sea begins.
+    const water = this.map.getLayer(WATER_LAYER) ? WATER_LAYER : undefined;
+    this.map.addLayer(
+      {
+        id: "fleet-zone-line",
+        type: "line",
+        source: ZONES,
+        paint: { "line-color": PALETTE["zone-line"], "line-width": 1 },
+      },
+      water,
+    );
     this.addDriverLines();
     for (const name of DRAW_ORDER) {
       this.map.addImage(name, drawMarker(MARKERS[name]), { pixelRatio: MARKER_PIXEL_RATIO });

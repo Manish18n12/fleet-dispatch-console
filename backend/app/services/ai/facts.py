@@ -29,6 +29,9 @@ class Facts:
     states: dict[str, str] = field(default_factory=dict)  # driver ID to free, offered, busy or offline
     late_zones: set[str] = field(default_factory=set)  # zones with an order that will be late
     late_checked: set[str] = field(default_factory=set)  # zones whose late orders were read
+    late: dict[str, bool] = field(default_factory=dict)  # order ID, or driver ID with a late order
+    order_status: dict[str, str] = field(default_factory=dict)
+    order_driver: dict[str, str | None] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         self._add_time(self.sim_now)
@@ -72,12 +75,19 @@ class Facts:
         self.places |= {data[key] for key in ("pickup_label", "dropoff_label") if data.get(key)}
         if "online" in data and "id" in data:
             self.states[data["id"]] = data["status"] if data["online"] else "offline"
+        if data.get("current_order_id"):
+            self.order_driver[data["current_order_id"]] = data["id"]
+        if "at_risk" in data and "driver_id" in data:  # one order
+            self.order_driver[data["id"]], self.order_status[data["id"]] = data["driver_id"], data["status"]
+            self.late[data["id"]] = data["at_risk"] or _delivered_late(data)
         if "orders" in data and "total" in data:  # orders_at_risk; without a zone it covers all of them
             asked = data.get("zone_id")
             self.late_checked |= {asked} if asked else set(self.zones)
             if data["total"]:
                 self.late_zones |= {asked} if asked else set()
                 for row in data["orders"]:
+                    self.order_driver[row["order_id"]] = row["driver_id"]
+                    self.late |= {i: True for i in (row["order_id"], row["driver_id"]) if i}
                     self.late_zones |= {row.get("zone_id"), row.get("driver_zone_id")} - {None}
         if isinstance(data.get("orders"), dict):  # a zone summary
             self.late_checked.add(data["zone_id"])
@@ -112,3 +122,9 @@ class Facts:
         if isinstance(value, str) and value[10:11] == "T" and value[13:14] == ":":
             hour, minute = int(value[11:13]), value[14:16]
             self.times |= {f"{hour:02}:{minute}", f"{hour % 12 or 12}:{minute}{'pm' if hour >= 12 else 'am'}"}
+
+
+def _delivered_late(order: dict[str, Any]) -> bool:
+    """A delivered order is never "at risk", but it can still have come after its deadline."""
+    delivered = order.get("delivered_sim")
+    return bool(delivered) and datetime.fromisoformat(delivered) > datetime.fromisoformat(order["deadline"])

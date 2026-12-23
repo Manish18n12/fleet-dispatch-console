@@ -243,7 +243,7 @@ The map is the whole window. Everything else floats on it.
 | `label_other` | also 12 px and no capitals |
 
   Skip a layer that does not exist, so a change at OpenFreeMap cannot break the page. Why: drivers can only be on roads, so roads are what the dispatcher reads.
-- *Zone borders:* 1 px `--zone-line`, with a slate fill at 4%. No dashes. The drivers must stand out, not the boxes.
+- *Zone borders:* 1 px `--zone-line`, only between two zones. No outer box and no fill. The line lies under the water of the street map, so it ends at the coast (and is hidden where it crosses a lake). Without the street map there is no coast, so the full line shows.
 - *Zone boards:* HTML markers inside their zone (section 5), updated on the map's `move` event.
 - *Order pins:* a small white board "Pickup" or "Drop-off" above an ink dot, for the open order or the order being created.
 - *Scale:* MapLibre's scale control, bottom left, restyled: five kerb bands, 1 px ink edge, the number above.

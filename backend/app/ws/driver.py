@@ -105,6 +105,7 @@ async def _on_queued(state: State, tab: DriverTab, message: dict[str, Any]) -> N
     queued = QueuedMessage.model_validate(message)
     outcome = await _apply(state, tab, queued)
     if outcome.location:
+        state.load.points_moved += 1  # the scale test compares this with what the page got
         state.hub.driver_moved([{**outcome.location, "sent_at": queued.sent_at, "backlog": queued.backlog}])
     if outcome.order:
         state.tabs.send_order(tab.driver_id, outcome.order)

@@ -10,6 +10,7 @@ export interface TileRef {
 export class TileRetry {
   /** Tiles that failed and have not come yet, with the number of failures. */
   private missing = new Map<string, number>();
+  private sourceMissing = false;
   private timers = new Set<ReturnType<typeof setTimeout>>();
 
   constructor(
@@ -29,10 +30,16 @@ export class TileRetry {
     this.timers.add(timer);
   }
 
+  /** The list of tiles did not load, so none of its tiles will ever be asked for. */
+  sourceFailed(): void {
+    this.sourceMissing = true;
+    this.onStatus("failed");
+  }
+
   tileLoaded({ key }: TileRef): void {
     this.missing.delete(key);
-    // One good tile does not make up for another that is still missing.
-    if (this.missing.size === 0) this.onStatus("ready");
+    // One good tile does not make up for another that is still missing, or for another source.
+    if (this.missing.size === 0 && !this.sourceMissing) this.onStatus("ready");
   }
 
   /** For a new street map or a closed page: nothing from before may be asked for again. */
@@ -40,5 +47,6 @@ export class TileRetry {
     this.timers.forEach(clearTimeout);
     this.timers.clear();
     this.missing.clear();
+    this.sourceMissing = false;
   }
 }

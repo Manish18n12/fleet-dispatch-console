@@ -10,7 +10,9 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "measure:latency": "node scripts/measure-latency.mjs",
-    "check:resilience": "node scripts/check-resilience.mjs"
+    "measure:scale": "node scripts/measure-scale.mjs",
+    "check:resilience": "node scripts/check-resilience.mjs",
+    "check:offline": "node scripts/check-offline.mjs"
   },
   "dependencies": {
     "@fontsource-variable/overpass": "5.3.1",

@@ -1,0 +1,373 @@
+{
+  "run_at": "2026-12-23T10:53:00.088Z",
+  "speed": 10,
+  "seconds_per_step": 60,
+  "computer": "AMD Ryzen 7 7840HS w/ Radeon 780M Graphics, 16 threads, 15 GB",
+  "steps": [
+    {
+      "drivers": 50,
+      "p50_ms": 238,
+      "p95_ms": 290,
+      "max_ms": 297,
+      "samples": 2878,
+      "server_p95_ms": 289,
+      "points_sent": 3917,
+      "lost_to_server": 0,
+      "lost_to_page": 0,
+      "replaced": 0,
+      "refused": 0,
+      "db_write_ms_p50": 7.6,
+      "db_write_ms_p95": 72.9,
+      "cpu_pct": {
+        "simulator": {
+          "avg": 0,
+          "max": 1
+        },
+        "backend": {
+          "avg": 4,
+          "max": 9
+        },
+        "web": {
+          "avg": 0,
+          "max": 0
+        },
+        "db": {
+          "avg": 4,
+          "max": 7
+        }
+      },
+      "backend_cpu_pct": 4,
+      "simulator_own_work_ms_p95": 7,
+      "simulator_tick_ms_p95": 7.3,
+      "errors": [],
+      "listener_closed": 0,
+      "page_closed": 0,
+      "failed_because": []
+    },
+    {
+      "drivers": 100,
+      "p50_ms": 163,
+      "p95_ms": 210,
+      "max_ms": 220,
+      "samples": 5764,
+      "server_p95_ms": 210,
+      "points_sent": 7848,
+      "lost_to_server": 0,
+      "lost_to_page": 0,
+      "replaced": 0,
+      "refused": 0,
+      "db_write_ms_p50": 11,
+      "db_write_ms_p95": 45.4,
+      "cpu_pct": {
+        "simulator": {
+          "avg": 0,
+          "max": 1
+        },
+        "backend": {
+          "avg": 4,
+          "max": 9
+        },
+        "web": {
+          "avg": 0,
+          "max": 0
+        },
+        "db": {
+          "avg": 5,
+          "max": 13
+        }
+      },
+      "backend_cpu_pct": 4,
+      "simulator_own_work_ms_p95": 8.9,
+      "simulator_tick_ms_p95": 9.7,
+      "errors": [],
+      "listener_closed": 0,
+      "page_closed": 0,
+      "failed_because": []
+    },
+    {
+      "drivers": 200,
+      "p50_ms": 154,
+      "p95_ms": 210,
+      "max_ms": 215,
+      "samples": 11517,
+      "server_p95_ms": 209,
+      "points_sent": 15691,
+      "lost_to_server": 0,
+      "lost_to_page": 0,
+      "replaced": 0,
+      "refused": 0,
+      "db_write_ms_p50": 20.5,
+      "db_write_ms_p95": 58.4,
+      "cpu_pct": {
+        "simulator": {
+          "avg": 0,
+          "max": 1
+        },
+        "backend": {
+          "avg": 4,
+          "max": 10
+        },
+        "web": {
+          "avg": 0,
+          "max": 0
+        },
+        "db": {
+          "avg": 6,
+          "max": 9
+        }
+      },
+      "backend_cpu_pct": 4,
+      "simulator_own_work_ms_p95": 9.7,
+      "simulator_tick_ms_p95": 10.6,
+      "errors": [],
+      "listener_closed": 0,
+      "page_closed": 0,
+      "failed_because": []
+    },
+    {
+      "drivers": 400,
+      "p50_ms": 253,
+      "p95_ms": 335,
+      "max_ms": 360,
+      "samples": 23017,
+      "server_p95_ms": 334,
+      "points_sent": 31354,
+      "lost_to_server": 0,
+      "lost_to_page": 0,
+      "replaced": 369,
+      "refused": 0,
+      "db_write_ms_p50": 36.7,
+      "db_write_ms_p95": 90.7,
+      "cpu_pct": {
+        "simulator": {
+          "avg": 1,
+          "max": 2
+        },
+        "backend": {
+          "avg": 5,
+          "max": 14
+        },
+        "web": {
+          "avg": 0,
+          "max": 0
+        },
+        "db": {
+          "avg": 6,
+          "max": 16
+        }
+      },
+      "backend_cpu_pct": 5,
+      "simulator_own_work_ms_p95": 17.5,
+      "simulator_tick_ms_p95": 19.1,
+      "errors": [],
+      "listener_closed": 0,
+      "page_closed": 0,
+      "failed_because": []
+    },
+    {
+      "drivers": 800,
+      "p50_ms": 219,
+      "p95_ms": 373,
+      "max_ms": 440,
+      "samples": 46021,
+      "server_p95_ms": 372,
+      "points_sent": 62709,
+      "lost_to_server": 0,
+      "lost_to_page": 0,
+      "replaced": 740,
+      "refused": 0,
+      "db_write_ms_p50": 68,
+      "db_write_ms_p95": 154.4,
+      "cpu_pct": {
+        "simulator": {
+          "avg": 2,
+          "max": 3
+        },
+        "backend": {
+          "avg": 6,
+          "max": 12
+        },
+        "web": {
+          "avg": 0,
+          "max": 1
+        },
+        "db": {
+          "avg": 11,
+          "max": 25
+        }
+      },
+      "backend_cpu_pct": 6,
+      "simulator_own_work_ms_p95": 31.3,
+      "simulator_tick_ms_p95": 34.1,
+      "errors": [],
+      "listener_closed": 0,
+      "page_closed": 0,
+      "failed_because": []
+    },
+    {
+      "drivers": 1600,
+      "p50_ms": 318,
+      "p95_ms": 536,
+      "max_ms": 593,
+      "samples": 92045,
+      "server_p95_ms": 533,
+      "points_sent": 125442,
+      "lost_to_server": 0,
+      "lost_to_page": 0,
+      "replaced": 1476,
+      "refused": 0,
+      "db_write_ms_p50": 153.1,
+      "db_write_ms_p95": 260.6,
+      "cpu_pct": {
+        "simulator": {
+          "avg": 4,
+          "max": 6
+        },
+        "backend": {
+          "avg": 8,
+          "max": 17
+        },
+        "web": {
+          "avg": 0,
+          "max": 0
+        },
+        "db": {
+          "avg": 19,
+          "max": 38
+        }
+      },
+      "backend_cpu_pct": 8,
+      "simulator_own_work_ms_p95": 47.8,
+      "simulator_tick_ms_p95": 53,
+      "errors": [],
+      "listener_closed": 0,
+      "page_closed": 0,
+      "failed_because": []
+    },
+    {
+      "drivers": 3200,
+      "p50_ms": 483,
+      "p95_ms": 620,
+      "max_ms": 767,
+      "samples": 184202,
+      "server_p95_ms": 609,
+      "points_sent": 250899,
+      "lost_to_server": 0,
+      "lost_to_page": 0,
+      "replaced": 0,
+      "refused": 0,
+      "db_write_ms_p50": 312.6,
+      "db_write_ms_p95": 460.1,
+      "cpu_pct": {
+        "simulator": {
+          "avg": 8,
+          "max": 22
+        },
+        "backend": {
+          "avg": 13,
+          "max": 26
+        },
+        "web": {
+          "avg": 0,
+          "max": 0
+        },
+        "db": {
+          "avg": 30,
+          "max": 48
+        }
+      },
+      "backend_cpu_pct": 13,
+      "simulator_own_work_ms_p95": 117.8,
+      "simulator_tick_ms_p95": 130.5,
+      "errors": [],
+      "listener_closed": 0,
+      "page_closed": 0,
+      "failed_because": []
+    },
+    {
+      "drivers": 6400,
+      "p50_ms": 809,
+      "p95_ms": 1011,
+      "max_ms": 1052,
+      "samples": 368410,
+      "server_p95_ms": 913,
+      "points_sent": 501939,
+      "lost_to_server": 0,
+      "lost_to_page": 0,
+      "replaced": 0,
+      "refused": 0,
+      "db_write_ms_p50": 606.6,
+      "db_write_ms_p95": 695.8,
+      "cpu_pct": {
+        "simulator": {
+          "avg": 18,
+          "max": 37
+        },
+        "backend": {
+          "avg": 23,
+          "max": 36
+        },
+        "web": {
+          "avg": 0,
+          "max": 0
+        },
+        "db": {
+          "avg": 64,
+          "max": 89
+        }
+      },
+      "backend_cpu_pct": 23,
+      "simulator_own_work_ms_p95": 212.1,
+      "simulator_tick_ms_p95": 247.4,
+      "errors": [],
+      "listener_closed": 0,
+      "page_closed": 0,
+      "failed_because": []
+    },
+    {
+      "drivers": 9600,
+      "p50_ms": 4613,
+      "p95_ms": 10236,
+      "max_ms": 10824,
+      "samples": 469777,
+      "server_p95_ms": 10180,
+      "points_sent": 752889,
+      "lost_to_server": 0,
+      "lost_to_page": 0,
+      "replaced": 0,
+      "refused": 0,
+      "db_write_ms_p50": 1023.5,
+      "db_write_ms_p95": 1167.5,
+      "cpu_pct": {
+        "simulator": {
+          "avg": 26,
+          "max": 33
+        },
+        "backend": {
+          "avg": 26,
+          "max": 36
+        },
+        "web": {
+          "avg": 0,
+          "max": 0
+        },
+        "db": {
+          "avg": 86,
+          "max": 121
+        }
+      },
+      "backend_cpu_pct": 26,
+      "simulator_own_work_ms_p95": 316.1,
+      "simulator_tick_ms_p95": 354.8,
+      "errors": [],
+      "listener_closed": 0,
+      "page_closed": 0,
+      "failed_because": [
+        "page p95 10236 ms is over 2000 ms",
+        "server p95 10180 ms is over 2000 ms"
+      ]
+    }
+  ],
+  "broke_at": 9600,
+  "what_broke": "page p95 10236 ms is over 2000 ms; server p95 10180 ms is over 2000 ms"
+}

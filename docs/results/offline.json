@@ -1,0 +1,86 @@
+{
+  "run_at": "2026-12-23T10:37:04.320Z",
+  "driver": {
+    "offline_s": 73,
+    "items": 84,
+    "gps_points": 80,
+    "sent_again": 1,
+    "lost": 0
+  },
+  "dispatcher": {
+    "missed_events": 16,
+    "received_events": 16
+  },
+  "checks": [
+    {
+      "name": "offline: the page counts what is waiting",
+      "passed": true,
+      "detail": "Offline. 76 updates waiting."
+    },
+    {
+      "name": "offline: nothing reached the server",
+      "passed": true,
+      "detail": "order still assigned"
+    },
+    {
+      "name": "every number the device gave out was sent",
+      "passed": true,
+      "detail": "1 to 84"
+    },
+    {
+      "name": "the server handled every number",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "GPS: nothing lost",
+      "passed": true,
+      "detail": "80 on the device, 80 in the database"
+    },
+    {
+      "name": "GPS: nothing twice",
+      "passed": true,
+      "detail": "1 items were sent again"
+    },
+    {
+      "name": "GPS: saved in the order it was driven",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "order steps: each one once and in order",
+      "passed": true,
+      "detail": "created, assigned, accepted, picked_up, delivered"
+    },
+    {
+      "name": "the order was delivered when the button was pressed, not when the signal came back",
+      "passed": true,
+      "detail": "2026-12-23T09:17:05.490000+05:30"
+    },
+    {
+      "name": "the problem note became exactly one incident",
+      "passed": true,
+      "detail": "I00001"
+    },
+    {
+      "name": "offline: the page says so",
+      "passed": true,
+      "detail": "Reconnecting"
+    },
+    {
+      "name": "the page asked for what came after its last event",
+      "passed": true,
+      "detail": "event 2610"
+    },
+    {
+      "name": "every missed event arrived once and in order",
+      "passed": true,
+      "detail": "16 in the database, 16 on the page"
+    },
+    {
+      "name": "the missed orders are on the screen",
+      "passed": true,
+      "detail": "Order 13, Order 14, Order 15, Order 16, Order 17"
+    }
+  ]
+}

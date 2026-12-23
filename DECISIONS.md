@@ -93,7 +93,7 @@ Key technical choices, what else we considered, and what we gave up. Newest at t
 ### 8. Save first, then broadcast
 - **Chosen:** one transaction per GPS batch (check, update `drivers`, add `location_history`), then the points go to the pages in one group every 250 ms.
 - **Considered:** broadcast first and save in the background.
-- **Trade-off:** a slow database makes the map late. In return the map never shows a position the database lost, and the checks always use the true last position. With 50 drivers p95 is 261 ms. The scale test will show when this stops being enough.
+- **Trade-off:** a slow database makes the map late. In return the map never shows a position the database lost, and the checks always use the true last position. With 50 drivers p95 is 267 ms. It is enough up to 6,400 drivers (decision 29).
 
 ### 9. What "latency" means here
 - **Chosen:** time from the simulator writing the message to the browser receiving it, for every point (`docs/results/latency.json`). The dot starts moving at once and slides for 1.25 s, so it is fully at the new place about 1.5 s after sending at p95, inside the 2 s target.
@@ -200,3 +200,34 @@ Key technical choices, what else we considered, and what we gave up. Newest at t
 - Another provider or a cached reply can answer, so the page says "AI", not which model. The API says which one.
 - Opening an order that needs a driver uses one call of the free quota. The same situation again comes from the cache.
 - A true copilot answer is sometimes refused. We prefer that to an invented one.
+
+### 27. A second comparison with 11 drivers (written before its AI run)
+- **Why:** with 10 drivers only 14 of the 40 decisions had two or more free drivers. In the other 26 there was nobody to choose from, so that run says little about the AI. It stays published as it is.
+- **How the number was chosen:** the smallest number of drivers where at least half of the decisions have a choice, found with the nearest-driver rule only: 10 drivers gave 14 of 40, 11 drivers gave 21 of 40 (`docs/results/choose_drivers.json`).
+- **What stays the same:** the 40 orders, the seed, the AI prompt and the rule. Only the number of drivers changes.
+- **Promise:** the AI had not been asked with 11 drivers when this was committed. The result is published whoever wins.
+
+### 28. A second AI model for the comparison: Gemini (written before its runs)
+- **Why:** Groq's free plan allows 100 requests a day for `openai/gpt-oss-120b`, and they were used up in the middle of the run with 11 drivers. The rule had to choose the last 13 drivers. That run stays in `compare_11_drivers.json` as `groq`, marked in `problems` as not valid.
+- **What we do:** Gemini (`gemini-3.5-flash-lite`) runs both comparisons from the start, 40 decisions each, as the only model. The runs stand next to the rule run and the finished Groq run with 10 drivers. Every run and every decision names its model.
+- **What we do not do:** finish the Groq run with Gemini. A mix of two models is a result for neither.
+- **What changed in the code first:** Gemini ranks all drivers although it is asked for 3, and our check refused a list longer than 3. In a test, 6 of 6 answered requests with 4 or more free drivers were refused. Now the first three of a valid list count. One unknown or repeated driver anywhere still refuses all of it. The prompt, the orders and the rule are the same.
+- **Promise:** the results are published whoever wins.
+- **Result:** the AI does not win. 10 drivers: the rule and Groq 14 of 40 on time, Gemini 13. 11 drivers: the rule and Gemini 19 of 40.
+- **Why:** for one order, the trip from pickup to drop-off takes the same time for every driver. So the nearest driver by road also has the most time to spare, and everything the AI is told points to the driver that the rule takes. Gemini chose someone else twice in 80 decisions. Once it changed nothing. Once (c40-03) it took a driver with 192 m less to drive but 0.4 minutes more, and four orders later one order was 0.8 minutes late.
+- **What we would do next:** the AI looks at one order at a time, exactly like the rule. A better plan needs all waiting orders and soon-free drivers together, and that is a job for an optimiser (for example the Hungarian method), not for an LLM. In this app the AI is useful for its reasons, the copilot and the notes.
+- **Limit of this test:** one scenario with one seed. A difference of one order is not a proof that one model is better than the other.
+
+### 29. How many drivers one server holds
+- **Result:** 6,400 drivers work (p95 1.0 s). With 9,600 the p95 is 10.2 s, over the limit of 2 s. Nothing was lost in any step (`docs/results/scale.json`).
+- **What broke first:** saving GPS. One second of GPS from 9,600 drivers takes 1,024 ms to save, so the queue never gets empty again. The simulator had time left (316 of 1,000 ms), and the browser was not slower than a plain WebSocket.
+- **Why we built it this way:** one batch after another keeps every driver's points in order without extra code, and 50 drivers need 8 ms.
+- **What we would change, in this order:** (1) split a batch by driver over 4 connections: the order per driver stays right and more cores do work; (2) send the live position first and save the history in the background, which risks losing a second of history after a crash; (3) several servers with Redis pub/sub between them. We did not build these, because the brief asks for 50 drivers.
+- **A mistake in our own test:** it first reported 369 and 740 lost positions. They were not lost. The server sends every 0.25 s and keeps only the newest position of each driver, so when two batches come close together the older one is replaced on purpose. The server now counts these (`replaced`), the numbers matched exactly, and a real loss makes the step fail.
+- **Limit of this test:** everything ran on one laptop. The drivers had no orders, so it measures GPS and the live map, not dispatching.
+
+### 30. A true ID in a false sentence (found in the last review)
+- **Problem:** the copilot's check proved that every ID is real, but not that the sentence is true. "O00012 will be on time" passed for an order that will be late.
+- **Chosen:** the check now also compares what a sentence says about an ID with the tool results: late or on time, delivered or picked up, and which driver has which order.
+- **Trade-off:** it knows these kinds of sentences, not all of English. A false sentence written in a very unusual way can still pass. The facts on the page (order list, map) never come from the AI.
+- **Known limit of the delay:** a driver reports 15 minutes before the pickup. The new time counts them again after the pickup, so it can be too late by the part already lost. Too late is safer than too early for a warning.

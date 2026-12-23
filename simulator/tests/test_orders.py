@@ -8,7 +8,7 @@ from conftest import gps_batches, lines, make_scenario, new_sim, run_dry
 
 from sim.backend import BackendError, BackendUnavailable
 from sim.dryrun import DryRunBackend
-from sim.engine import Simulation
+from sim.engine import AI_TRIES, Simulation
 
 
 def two_node_scenario(net, **overrides):
@@ -189,7 +189,8 @@ def test_the_summary_says_who_ranked_the_driver_of_every_order(net):
     sim = Simulation(scenario, net, DryRunBackend(net, io.StringIO()), pace=False)
     summary = asyncio.run(sim.run())
     done = summary["delivered"][0]
-    assert summary["decisions"] == [
+    keys = ("ref", "order_id", "driver_id", "source", "model")
+    assert [{key: d[key] for key in keys} for d in summary["decisions"]] == [
         {"ref": "t-01", "order_id": done["order_id"], "driver_id": done["driver_id"], "source": "rule", "model": None}]
 
 
@@ -208,3 +209,38 @@ def test_in_lockstep_an_offer_is_accepted_before_the_next_order_is_ranked(net):
     steps = [m["path"].rsplit("/", 1)[1] for m in run_dry(net, scenario) if m["channel"] == "rest"]
     steps = [step for step in steps if step in ("suggestions", "assign", "accept")]
     assert steps == ["suggestions", "assign", "accept"] * 2
+
+
+class SlowAI(DryRunBackend):
+    """The AI does not answer the first `failures` times. Then it prefers the driver the rule puts second."""
+
+    failures = 0
+
+    async def suggestions(self, order_id: str, mode: str) -> dict:
+        reply = await super().suggestions(order_id, mode)
+        if mode == "rule":
+            return reply
+        self.failures -= 1
+        if self.failures >= 0:
+            return {**reply, "source": "rule_fallback", "model": None}
+        return {**reply, "source": "llm", "model": "m", "suggestions": reply["suggestions"][::-1]}
+
+
+def _ai_decision(net, failures, monkeypatch):
+    monkeypatch.setattr("sim.engine.AI_RETRY_S", 0)
+    scenario, _ = two_node_scenario(net, dispatch="ai")
+    backend = SlowAI(net, io.StringIO())
+    backend.failures = failures
+    [decision] = asyncio.run(Simulation(scenario, net, backend, pace=False).run())["decisions"]
+    return decision
+
+
+def test_a_decision_says_how_many_drivers_were_free_and_who_was_nearest(net, monkeypatch):
+    decision = _ai_decision(net, 0, monkeypatch)
+    assert (decision["free_drivers"], decision["not_nearest"], decision["source"]) == (2, True, "llm")
+    assert decision["driver_id"] == decision["chosen"]["driver_id"] != decision["nearest"]["driver_id"]
+
+
+def test_the_ai_is_asked_again_before_the_rule_may_choose(net, monkeypatch):
+    assert _ai_decision(net, AI_TRIES - 1, monkeypatch)["source"] == "llm"
+    assert _ai_decision(net, AI_TRIES, monkeypatch)["source"] == "rule_fallback"

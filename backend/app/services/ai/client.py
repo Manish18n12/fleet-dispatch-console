@@ -3,6 +3,7 @@
 import asyncio
 import logging
 import math
+import re
 import time
 from collections.abc import Awaitable, Callable
 from typing import Any
@@ -17,6 +18,7 @@ log = logging.getLogger(__name__)
 
 RETRIES = 1  # per provider; the other provider is a better bet than a third try
 DEFAULT_WAIT_S = 1.0
+RETRY_IN_TEXT = re.compile(r"retry in (\d{1,6}(?:\.\d+)?)s\b")
 REST_S = 15.0  # a provider that just failed is skipped this long, so the next request does not wait for it too
 
 
@@ -129,8 +131,10 @@ class LLMClient:
 
 
 def _retry_after_s(response: httpx.Response) -> float | None:
+    """Groq says it in a header, Gemini only in the text: "Please retry in 52.1s"."""
+    in_text = RETRY_IN_TEXT.search(response.text)
     try:
-        seconds = float(response.headers.get("retry-after", ""))
+        seconds = float(response.headers.get("retry-after") or (in_text[1] if in_text else ""))
     except ValueError:
         return None
     return seconds if math.isfinite(seconds) and seconds >= 0 else None

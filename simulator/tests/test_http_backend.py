@@ -21,6 +21,8 @@ def rest_handler(calls: list, *, fail_pickup: bool = False):
         body = json.loads(request.content) if request.content else None
         calls.append((request.method, request.url.path, body))
         path = request.url.path
+        if path == "/health":
+            return httpx.Response(200, json={"ok": True, "sim_now": "2100-01-01T00:00:00+05:30"})
         if path.endswith("/suggestions"):
             return httpx.Response(200, json={"suggestions": [{"rank": 1, "driver_id": "D0001"}]})
         if path.endswith("/pickup") and fail_pickup:
@@ -127,3 +129,13 @@ def test_an_older_run_stops_when_the_server_says_a_newer_one_started(net):
     with pytest.raises(RunReplaced):
         asyncio.run(run())
     assert paths == ["/ws/ingest?run_id=run-1"]  # it did not connect again
+
+
+def test_waiting_for_the_clock_asks_until_the_backend_has_saved_it():
+    saved = iter([None, "2026-12-23T09:00:00+05:30", "2026-12-23T03:30:10+00:00"])  # the last one is 09:00:10 in Chennai
+
+    async def go():
+        backend = HttpBackend("http://x", httpx.MockTransport(lambda r: httpx.Response(200, json={"sim_now": next(saved)})))
+        await backend.wait_for_clock("2026-12-23T09:00:10+05:30")
+    asyncio.run(go())
+    assert next(saved, "all three were asked for") == "all three were asked for"

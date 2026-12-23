@@ -42,10 +42,11 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         applied = await apply_migrations(conn)
         seeded = await seed_if_empty(conn)
     log.info("Migrations applied: %s. Seeded: %s", applied or "none", seeded)
-    hub = DispatchHub(pool)
+    load = LoadMeter()
+    hub = DispatchHub(pool, load)
     await hub.start()
     app.state.pool, app.state.hub, app.state.simulators = pool, hub, Simulators()
-    app.state.tabs, app.state.load = DriverTabs(pool), LoadMeter()
+    app.state.tabs, app.state.load = DriverTabs(pool), load
     app.state.roads = await asyncio.to_thread(Roads.load)
     app.state.llm = llm = LLMClient(LLMSettings.from_env())
     offer_timer = asyncio.create_task(repeat(EXPIRE_OFFERS_EVERY_S, _end_expired_offers))
