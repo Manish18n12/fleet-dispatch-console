@@ -12,6 +12,7 @@
  *   /test/reset      new hello + snapshot on the same socket, with a LOWER last_event_id
  *   /test/orders     40 orders in all three groups        /test/no-orders  none
  *   /test/taken      the next assignment is refused: another dispatcher was first
+ *   /test/lines-fail route and trail answer 503          /test/lines-ok   they work again
  */
 import { createServer } from "node:http";
 import { WebSocketServer } from "ws";
@@ -39,6 +40,10 @@ let muted = false;
 let orders = [];
 let orderNo = 0;
 let taken = false;
+let linesFail = false;
+/** Recent points per driver, [lng, lat]. At 10x, 180 real seconds are 30 simulated minutes. */
+const trails = new Map();
+const TRAIL_POINTS = 180;
 
 const zoneCollection = {
   type: "FeatureCollection",
@@ -90,6 +95,8 @@ function drive(driver) {
 
 function sendPoint(driver) {
   driver.seenAt = Date.now();
+  const trail = [...(trails.get(driver.id) ?? []), [driver.lng, driver.lat]];
+  trails.set(driver.id, trail.slice(-TRAIL_POINTS));
   pending.set(driver.id, {
     id: driver.id,
     lat: driver.lat,
@@ -98,6 +105,28 @@ function sendPoint(driver) {
     sent_at: Date.now(),
     backlog: false,
   });
+}
+
+const zoneIdAt = ({ lat, lng }) =>
+  ZONES.find((zone) => lat >= zone.south && lat <= zone.north && lng >= zone.west && lng <= zone.east)?.id ?? null;
+
+const lineOf = (coordinates) => (coordinates.length < 2 ? null : { type: "LineString", coordinates });
+
+/** The way ahead of a driver with a job: a bent line in the direction of travel. A free driver has none. */
+function routeOf({ status, lat, lng, north, east }) {
+  if (status === "free") return null;
+  const [up, right] = [Math.sign(north) * 0.006, Math.sign(east) * 0.006];
+  return lineOf([[lng, lat], [lng + right, lat], [lng + right, lat + up], [lng + 2 * right, lat + up]]);
+}
+
+/** GET /api/drivers/{id}/route and /trail. Returns [HTTP status, body]. */
+function driverLine(id, kind) {
+  if (linesFail) return [503, { error: { code: "db_down", message: "Database is down." } }];
+  const driver = drivers.find((candidate) => candidate.id === id);
+  if (!driver) return [404, { error: { code: "driver_not_found", message: `No driver ${id}.` } }];
+  if (kind === "route") return [200, { driver_id: id, line: routeOf(driver) }];
+  const line = lineOf(trails.get(id) ?? []);
+  return [200, { driver_id: id, from_sim: minutes(-30), to_sim: simNow(), line }];
 }
 
 const point = () => ({ lat: 12.92 + Math.random() * 0.2, lng: 80.2 + Math.random() * 0.08 });
@@ -112,7 +141,7 @@ function newOrder({ pickup = point(), dropoff = point(), deadline = minutes(45) 
     dropoff,
     pickup_label: PLACES[orderNo % PLACES.length],
     dropoff_label: PLACES[(orderNo + 1) % PLACES.length],
-    zone_id: null,
+    zone_id: zoneIdAt(dropoff),
     created_sim: simNow(),
     deadline,
     driver_id: null,
@@ -244,6 +273,8 @@ const switches = {
   "/test/orders": () => (seedOrders(), resend()),
   "/test/no-orders": () => ((orders = []), resend()),
   "/test/taken": () => (taken = true),
+  "/test/lines-fail": () => (linesFail = true),
+  "/test/lines-ok": () => (linesFail = false),
   "/test/sim-stop": () => (simRunning = false),
   "/test/sim-start": () => (simRunning = true),
   "/test/pause": () => (paused = true),
@@ -254,6 +285,7 @@ const switches = {
     lastEventId = 1;
     simMs = SIM_START;
     pending.clear();
+    trails.clear();
     placeDrivers();
     orders = [];
     orderNo = 0;
@@ -268,6 +300,8 @@ const server = createServer((request, response) => {
     response.end(JSON.stringify(body));
   };
   if (request.url === "/api/zones") return reply(200, zoneCollection);
+  const line = /^\/api\/drivers\/(\w+)\/(route|trail)(\?.*)?$/.exec(request.url);
+  if (line) return reply(...driverLine(line[1], line[2]));
   if (request.method === "POST" && switches[request.url]) {
     switches[request.url]();
     return reply(200, { ok: true });

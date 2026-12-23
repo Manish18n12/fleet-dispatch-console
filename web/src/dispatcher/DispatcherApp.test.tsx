@@ -11,6 +11,7 @@ const map = vi.hoisted(() => ({
   setFreeByZone: vi.fn(),
   setDrivers: vi.fn(),
   setPins: vi.fn(),
+  setDriverLines: vi.fn(),
   click: (_at: { lat: number; lng: number }, _driverId: string | null) => {},
   loadBasemap: vi.fn(),
   destroy: vi.fn(),
@@ -24,6 +25,7 @@ vi.mock("./fleetMap", () => ({
     setFreeByZone = map.setFreeByZone;
     setDrivers = map.setDrivers;
     setPins = map.setPins;
+    setDriverLines = map.setDriverLines;
     loadBasemap = map.loadBasemap;
     destroy = map.destroy;
     constructor(_container: HTMLElement, onBasemap: (status: BasemapStatus) => void, onClick: typeof map.click) {

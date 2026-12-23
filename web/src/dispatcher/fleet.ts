@@ -106,6 +106,11 @@ export class Fleet {
     return counts;
   }
 
+  /** Simulated time of the driver's last position. */
+  lastSimMs(driverId: string): number | null {
+    return this.drivers.get(driverId)?.motion?.simMs ?? null;
+  }
+
   anyMoving(nowMs: number): boolean {
     for (const { motion } of this.drivers.values()) if (motion && isMoving(motion, nowMs)) return true;
     return false;

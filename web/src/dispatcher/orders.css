@@ -26,7 +26,8 @@
   border-bottom: var(--rule);
   background: var(--white);
 }
-.dispatcher :is(.order-group, .assign) ul {
+.dispatcher :is(.order-group, .assign, .zone-list, .line-key) ul,
+.dispatcher ul.line-key {
   list-style: none;
 }
 .dispatcher :is(.order-row, .driver-row) {
@@ -101,12 +102,12 @@
   overflow-y: auto;
   padding: var(--space-4);
 }
-.dispatcher :is(.panel-body, .panel-body form, .assign) {
+.dispatcher :is(.panel-body, .panel-body form, .assign, .line-key) {
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
 }
-.dispatcher .assign {
+.dispatcher :is(.assign, .line-key) {
   gap: var(--space-2);
 }
 .dispatcher .panel-body > * {
@@ -196,12 +197,73 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.dispatcher :is(input, .order-row, .driver-row, .panel h2):focus-visible {
+.dispatcher :is(input, .order-row, .driver-row, .panel h2, .link-btn, .zone-open):focus-visible {
   outline: 3px solid var(--ink);
   outline-offset: -3px;
 }
 .dispatcher .driver-row[aria-pressed="true"]:focus-visible {
   outline-color: var(--white);
+}
+
+/* A name that opens something: text that is underlined. */
+.dispatcher :is(.link-btn, .zone-open) {
+  padding: 0;
+  border: 0;
+  border-radius: var(--space-1);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.dispatcher .link-btn {
+  min-height: 24px;
+  font-weight: 600;
+}
+.dispatcher .zone-open {
+  width: 100%;
+  min-height: 24px;
+}
+.dispatcher .zone-open:hover {
+  background: var(--rest);
+}
+.dispatcher .zone-open[aria-current] {
+  font-weight: 700;
+}
+
+.dispatcher .driver-full-name {
+  color: var(--slate);
+}
+/* Which line on the map is which. */
+.dispatcher .line-key li {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr);
+  gap: 0 var(--space-2);
+  align-items: center;
+}
+.dispatcher .line-key .hint {
+  grid-column: 2;
+}
+.dispatcher .swatch {
+  height: 5px;
+}
+.dispatcher .swatch-route {
+  background: var(--busy);
+}
+.dispatcher .swatch-trail {
+  height: 3px;
+  background: repeating-linear-gradient(90deg, var(--slate) 0 6px, transparent 6px 11px);
+}
+
+.dispatcher .panel-body thead th {
+  color: var(--slate);
+  font-weight: 400;
+}
+.dispatcher .panel-body tr > :first-child {
+  width: 50%;
+  text-align: left;
 }
 
 /* The panel covers the right side, so what sits there moves out of its way. */

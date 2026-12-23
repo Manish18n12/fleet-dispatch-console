@@ -11,10 +11,13 @@ export default function Panel({ title, onClose, children }: Props) {
   const titleId = useId();
   const heading = useRef<HTMLHeadingElement>(null);
 
+  const opener = useRef<HTMLElement | null>(null);
+
   useEffect(() => {
-    const opener = document.activeElement as HTMLElement | null;
+    // StrictMode runs this twice; the second time focus is already on the heading, which opened nothing.
+    if (document.activeElement !== heading.current) opener.current = document.activeElement as HTMLElement | null;
     heading.current?.focus();
-    return () => returnFocus(opener);
+    return () => returnFocus(opener.current);
   }, []);
 
   return (

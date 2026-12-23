@@ -163,14 +163,14 @@
   font-size: 13px;
   line-height: 18px;
 }
-.dispatcher thead :nth-child(2),
-.dispatcher thead :nth-child(4) {
+.dispatcher .zones thead :nth-child(2),
+.dispatcher .zones thead :nth-child(4) {
   width: 46px;
 }
-.dispatcher thead :nth-child(3) {
+.dispatcher .zones thead :nth-child(3) {
   width: 54px;
 }
-.dispatcher thead :nth-child(5) {
+.dispatcher .zones thead :nth-child(5) {
   width: 50px;
 }
 .dispatcher thead svg {
@@ -247,6 +247,14 @@
   font-weight: 700;
   line-height: 18px;
   white-space: nowrap;
+  pointer-events: auto;
+  cursor: pointer;
+}
+.dispatcher .zone-board:hover {
+  background: var(--rest);
+}
+.dispatcher .picking .zone-board {
+  cursor: crosshair;
 }
 .dispatcher .zone-board span + span {
   font-weight: 400;

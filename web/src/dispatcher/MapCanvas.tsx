@@ -3,7 +3,7 @@ import type { ZoneCollection } from "../contract";
 import Notice from "../Notice";
 import { prefersReducedMotion } from "../reducedMotion";
 import type { Fleet } from "./fleet";
-import { FleetMap, type BasemapStatus, type MapClick, type Pin } from "./fleetMap";
+import { FleetMap, type BasemapStatus, type MapClick, type MapLines, type Pin } from "./fleetMap";
 import type { FreeByZone } from "./zoneBoards";
 
 /** 30 frames a second looks smooth at city zoom and costs half of 60. */
@@ -17,10 +17,11 @@ interface Props {
   freeByZone: FreeByZone;
   pins: Pin[];
   selectedDriverId: string | null;
+  lines: MapLines;
   onClick: MapClick;
 }
 
-export default function MapCanvas({ fleet, zones, freeByZone, pins, selectedDriverId, onClick }: Props) {
+export default function MapCanvas({ fleet, zones, freeByZone, pins, selectedDriverId, lines, onClick }: Props) {
   const container = useRef<HTMLDivElement>(null);
   // The map is made once, so it calls whatever handler is current.
   const click = useRef(onClick);
@@ -32,7 +33,7 @@ export default function MapCanvas({ fleet, zones, freeByZone, pins, selectedDriv
   useEffect(() => {
     let created: FleetMap;
     try {
-      created = new FleetMap(container.current!, setBasemap, (at, driverId) => click.current(at, driverId));
+      created = new FleetMap(container.current!, setBasemap, (...hit) => click.current(...hit));
     } catch (error) {
       console.error(error);
       setMapError(true);
@@ -56,6 +57,10 @@ export default function MapCanvas({ fleet, zones, freeByZone, pins, selectedDriv
   useEffect(() => {
     map?.setPins(pins);
   }, [map, pins]);
+
+  useEffect(() => {
+    map?.setDriverLines(lines);
+  }, [map, lines]);
 
   useEffect(() => {
     if (!map) return;

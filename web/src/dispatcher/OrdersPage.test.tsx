@@ -14,6 +14,7 @@ vi.mock("./fleetMap", () => ({
     setFreeByZone = () => {};
     setDrivers = () => {};
     setPins = map.setPins;
+    setDriverLines = () => {};
     destroy = () => {};
     constructor(_container: HTMLElement, _onBasemap: unknown, onClick: Click) {
       map.click = onClick;
