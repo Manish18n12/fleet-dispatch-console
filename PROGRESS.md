@@ -49,6 +49,8 @@
 | Wed 23 Dec 14:01 | Found by that test and fixed: when the network dropped just after opening, the street map stayed empty without a message. Now the page says so and loads it again by itself | `tileRetry.test.ts`, `fleetMap.test.ts`, seen in Chrome; web 251 tests |
 | Wed 23 Dec 16:09 | Offline check again, with Gemini reading the driver's note | `npm run check:offline`: 14 of 14 |
 | Wed 23 Dec 16:15 | AI with Gemini only: copilot and notes worked at once. Suggestions were refused nearly always, because Gemini ranks every driver and not 3: fixed. Its waiting time for the limit of 15 requests a minute is now read too | backend 274 AI tests, simulator 68 |
+| Wed 23 Dec 16:21 | AI against rule with Gemini, 40 own decisions in each run. 10 drivers: rule 14 on time, Groq 14, Gemini 13. 11 drivers: rule 19, Gemini 19. The AI does not win; why is in the files | `docs/results/compare.json`, `compare_11_drivers.json` |
+| Wed 23 Dec 16:22 | Scale test counted "lost" positions that were only replaced by a newer one. The server counts them now, and every real loss is a failure | `backend/tests/test_load.py` |
 
 ## Choices made without asking (Wed afternoon)
 - Phase 3 is one stack of branches: polish on top of `phase-2/ai`, resilience on top of polish.

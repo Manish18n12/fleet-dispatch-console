@@ -14,6 +14,7 @@ class LoadMeter:
 
     def reset(self) -> None:
         self.points_received = self.points_moved = self.points_refused = 0
+        self.points_replaced = 0  # not sent, because a newer position came first (DispatchHub.driver_moved)
         self._write_ms: deque[float] = deque(maxlen=MAX_SAMPLES)
 
     @contextmanager
@@ -32,7 +33,8 @@ class LoadMeter:
         times = sorted(self._write_ms)
         return {
             "points_received": self.points_received, "points_moved": self.points_moved,
-            "points_refused": self.points_refused, "batches": len(times),
+            "points_refused": self.points_refused, "points_replaced": self.points_replaced,
+            "batches": len(times),
             "db_write_ms_p50": _percentile(times, 0.5), "db_write_ms_p95": _percentile(times, 0.95),
         }
 

@@ -246,7 +246,7 @@ It stays as it is on delivery, so it can be compared with `delivered_sim`.
 | GET | `/api/incidents` | – | `[Incident]` | |
 | POST | `/api/copilot` | `{"question"}` (1–500 chars) | `CopilotAnswer` (§2.3) | 422 |
 | POST | `/api/admin/reset` | `{"scenario", "seed", "start", "speed", "drivers": [{id, name, lat, lng}]}` | `{"ok": true, "run_id": "…"}` – clears orders, assignments, incidents, events and history; replaces drivers with the given list (all `free`, `controller = 'sim'`, `last_sim_ts` = `start`, `last_seen` null so offline, `last_seq` 0); sets `sim_clock` to `start`. **Every simulator run calls this first**, so old `sim_ts` values never block new points. Order and incident numbers start at 1 again (same run, same IDs); `event_id` keeps counting up, so a page never sees an old event number twice. Open dispatcher pages get a fresh `hello` + `snapshot`; open driver tabs get a fresh `hello` (§4.3). | 422 |
-| GET | `/api/admin/load` | – | `{points_received, points_moved, points_refused, batches, db_write_ms_p50, db_write_ms_p95}` since the last reset, for the scale test (§7) | |
+| GET | `/api/admin/load` | – | `{points_received, points_moved, points_refused, points_replaced, batches, db_write_ms_p50, db_write_ms_p95}` since the last reset, for the scale test (§7) | |
 
 The driver page and the simulator call the **same service functions** for accept/reject/pickup/deliver.
 The simulator uses REST; the driver tab uses its WebSocket queue (§4.3).
@@ -644,11 +644,13 @@ so an ETA matches when the simulated driver really arrives. Nobody hard-codes sp
 { "run_at": "…", "driver": {"offline_s", "items", "gps_points", "sent_again", "lost"},
   "dispatcher": {"missed_events", "received_events"}, "checks": [ {"name", "passed", "detail"} ] }
 
-// scale.json: one fresh run per step; the last step is the one that failed
+// scale.json: one fresh run per step; the last step is the one that failed. Any lost point is a failure.
+// lost_to_page = points_moved - replaced - positions that a plain WebSocket really got
 { "run_at": "…", "speed": 10, "seconds_per_step": 60, "computer": "…",
   "steps": [ {"drivers": 50, "p50_ms", "p95_ms", "max_ms", "samples",   // in a real Chrome page with the map
               "server_p95_ms",                                          // for a plain WebSocket, without a map
               "points_sent", "lost_to_server", "lost_to_page", "refused",
+              "replaced",   // not lost: a newer position of the same driver came before the next send (every 0.25 s)
               "db_write_ms_p50", "db_write_ms_p95",                     // one batch: from first statement to commit
               "cpu_pct": {"backend": {"avg", "max"}, "db", "web", "simulator"}, "backend_cpu_pct",   // 100 = one core
               "simulator_own_work_ms_p95", "simulator_tick_ms_p95",     // of the 1000 ms it has per tick

@@ -15,6 +15,7 @@ from starlette.websockets import WebSocketDisconnect
 
 from app.background import repeat
 from app.errors import DB_ERRORS
+from app.services.load import LoadMeter
 from app.services.views import DispatchState, read_dispatch_state, read_events_after, read_last_event_id
 
 log = logging.getLogger(__name__)
@@ -73,8 +74,9 @@ class DispatchClient:
 
 
 class DispatchHub:
-    def __init__(self, pool: asyncpg.Pool) -> None:
+    def __init__(self, pool: asyncpg.Pool, load: LoadMeter) -> None:
         self._pool = pool
+        self._load = load
         self._clients: set[DispatchClient] = set()
         self._changed: dict[str, Message] = {}  # newest position per driver since the last send
         self._last_event_id = 0
@@ -136,7 +138,9 @@ class DispatchHub:
 
     def driver_moved(self, locations: list[Message]) -> None:
         """Remember only the newest position per driver; it goes out with the next group."""
-        self._changed.update((location["id"], location) for location in locations)
+        for location in locations:
+            self._load.points_replaced += location["id"] in self._changed
+            self._changed[location["id"]] = location
 
     async def send_locations(self) -> None:
         if not self._changed:

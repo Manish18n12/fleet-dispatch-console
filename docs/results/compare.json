@@ -1,5 +1,5 @@
 {
-  "run_at": "2026-12-23T08:10:23+00:00",
+  "run_at": "2026-12-23T10:47:07+00:00",
   "scenario": "compare_40_orders",
   "seed": 42,
   "drivers": 10,
@@ -2539,7 +2539,1284 @@
           "delivered": true
         }
       ]
+    },
+    "gemini": {
+      "model": "gemini-3.5-flash-lite",
+      "run_at": "2026-12-23T10:47:06+00:00",
+      "problems": [],
+      "ai_warnings": [
+        "2026-12-23 10:42:35,547 WARNING app.services.ai.client: LLM call to gemini (gemini-3.5-flash-lite) failed: HTTP 503",
+        "2026-12-23 10:42:39,621 WARNING app.services.ai.client: LLM call to gemini (gemini-3.5-flash-lite) failed: HTTP 503",
+        "2026-12-23 10:42:50,001 WARNING app.services.ai.client: LLM call to gemini (gemini-3.5-flash-lite) failed: HTTP 503",
+        "2026-12-23 10:42:51,463 WARNING app.services.ai.client: LLM call to gemini (gemini-3.5-flash-lite) failed: HTTP 503",
+        "2026-12-23 10:42:51,463 WARNING app.services.ai.suggestions: Suggestions for O00007 use the rule fallback: LLMUnavailable",
+        "2026-12-23 10:43:20,866 WARNING app.services.ai.client: LLM call to gemini (gemini-3.5-flash-lite) failed: HTTP 503",
+        "2026-12-23 10:43:25,414 WARNING app.services.ai.client: LLM call to gemini (gemini-3.5-flash-lite) failed: HTTP 429",
+        "2026-12-23 10:43:59,761 WARNING app.services.ai.client: LLM call to gemini (gemini-3.5-flash-lite) failed: HTTP 429",
+        "2026-12-23 10:43:59,761 WARNING app.services.ai.suggestions: Suggestions for O00020 use the rule fallback: LLMUnavailable",
+        "2026-12-23 10:45:21,404 WARNING app.services.ai.client: LLM call to gemini (gemini-3.5-flash-lite) failed: HTTP 503",
+        "2026-12-23 10:45:22,878 WARNING app.services.ai.client: LLM call to gemini (gemini-3.5-flash-lite) failed: HTTP 503",
+        "2026-12-23 10:45:22,878 WARNING app.services.ai.suggestions: Suggestions for O00030 use the rule fallback: LLMUnavailable",
+        "2026-12-23 10:45:48,524 WARNING app.services.ai.client: LLM call to gemini (gemini-3.5-flash-lite) failed: HTTP 429",
+        "2026-12-23 10:45:59,719 WARNING app.services.ai.client: LLM call to gemini (gemini-3.5-flash-lite) failed: HTTP 429",
+        "2026-12-23 10:45:59,719 WARNING app.services.ai.suggestions: Suggestions for O00038 use the rule fallback: LLMUnavailable"
+      ],
+      "on_time": 13,
+      "late": 27,
+      "on_time_pct": 32.5,
+      "total_km": 668.9,
+      "avg_late_min": 14.4,
+      "total_late_min": 387.6,
+      "not_delivered": 0,
+      "offers_expired": 0,
+      "fallback_decisions": 0,
+      "with_a_choice": 14,
+      "not_nearest": 1,
+      "decisions": [
+        {
+          "ref": "c40-01",
+          "order_id": "O00001",
+          "driver_id": "D0001",
+          "source": "llm",
+          "model": "gemini-3.5-flash-lite",
+          "free_drivers": 10,
+          "not_nearest": false,
+          "chosen": {
+            "driver_id": "D0001",
+            "eta_to_pickup_min": 12.2,
+            "distance_to_pickup_m": 6683,
+            "deadline_slack_min": 1.8,
+            "reason": "Only candidate with positive spare time before deadline, and closest to pickup."
+          },
+          "nearest": {
+            "driver_id": "D0001",
+            "eta_to_pickup_min": 12.2,
+            "distance_to_pickup_m": 6683,
+            "deadline_slack_min": 1.8,
+            "reason": "12.2 min by road to the pickup, 1.8 min of slack."
+          }
+        },
+        {
+          "ref": "c40-02",
+          "order_id": "O00002",
+          "driver_id": "D0002",
+          "source": "llm",
+          "model": "gemini-3.5-flash-lite",
+          "free_drivers": 9,
+          "not_nearest": false,
+          "chosen": {
+            "driver_id": "D0002",
+            "eta_to_pickup_min": 4.9,
+            "distance_to_pickup_m": 2323,
+            "deadline_slack_min": 12.4,
+            "reason": "Fastest pickup time and plenty of slack to deliver on time."
+          },
+          "nearest": {
+            "driver_id": "D0002",
+            "eta_to_pickup_min": 4.9,
+            "distance_to_pickup_m": 2323,
+            "deadline_slack_min": 12.4,
+            "reason": "4.9 min by road to the pickup, 12.4 min of slack."
+          }
+        },
+        {
+          "ref": "c40-03",
+          "order_id": "O00003",
+          "driver_id": "D0003",
+          "source": "llm",
+          "model": "gemini-3.5-flash-lite",
+          "free_drivers": 8,
+          "not_nearest": true,
+          "chosen": {
+            "driver_id": "D0003",
+            "eta_to_pickup_min": 7.8,
+            "distance_to_pickup_m": 3694,
+            "deadline_slack_min": 6.8,
+            "reason": "On time with good slack, slightly closer pickup than others"
+          },
+          "nearest": {
+            "driver_id": "D0004",
+            "eta_to_pickup_min": 7.4,
+            "distance_to_pickup_m": 3886,
+            "deadline_slack_min": 7.2,
+            "reason": "7.4 min by road to the pickup, 7.2 min of slack."
+          }
+        },
+        {
+          "ref": "c40-04",
+          "order_id": "O00004",
+          "driver_id": "D0004",
+          "source": "llm",
+          "model": "gemini-3.5-flash-lite",
+          "free_drivers": 7,
+          "not_nearest": false,
+          "chosen": {
+            "driver_id": "D0004",
+            "eta_to_pickup_min": 7.1,
+            "distance_to_pickup_m": 3044,
+            "deadline_slack_min": 12.2,
+            "reason": "Has the best deadline slack and shortest travel time to pickup"
+          },
+          "nearest": {
+            "driver_id": "D0004",
+            "eta_to_pickup_min": 7.1,
+            "distance_to_pickup_m": 3044,
+            "deadline_slack_min": 12.2,
+            "reason": "7.1 min by road to the pickup, 12.2 min of slack."
+          }
+        },
+        {
+          "ref": "c40-05",
+          "order_id": "O00005",
+          "driver_id": "D0005",
+          "source": "llm",
+          "model": "gemini-3.5-flash-lite",
+          "free_drivers": 6,
+          "not_nearest": false,
+          "chosen": {
+            "driver_id": "D0005",
+            "eta_to_pickup_min": 3.0,
+            "distance_to_pickup_m": 1518,
+            "deadline_slack_min": 14.0,
+            "reason": "Fastest pickup with plenty of spare delivery time."
+          },
+          "nearest": {
+            "driver_id": "D0005",
+            "eta_to_pickup_min": 3.0,
+            "distance_to_pickup_m": 1518,
+            "deadline_slack_min": 14.0,
+            "reason": "3 min by road to the pickup, 14 min of slack."
+          }
+        },
+        {
+          "ref": "c40-06",
+          "order_id": "O00006",
+          "driver_id": "D0010",
+          "source": "llm",
+          "model": "gemini-3.5-flash-lite",
+          "free_drivers": 5,
+          "not_nearest": false,
+          "chosen": {
+            "driver_id": "D0010",
+            "eta_to_pickup_min": 4.8,
+            "distance_to_pickup_m": 2526,
+            "deadline_slack_min": 10.9,
+            "reason": "Much faster pickup and more spare time than the others."
+          },
+          "nearest": {
+            "driver_id": "D0010",
+            "eta_to_pickup_min": 4.8,
+            "distance_to_pickup_m": 2526,
+            "deadline_slack_min": 10.9,
+            "reason": "4.8 min by road to the pickup, 10.9 min of slack."
+          }
+        },
+        {
+          "ref": "c40-07",
+          "order_id": "O00007",
+          "driver_id": "D0008",
+          "source": "llm",
+          "model": "gemini-3.5-flash-lite",
+          "free_drivers": 4,
+          "not_nearest": false,
+          "chosen": {
+            "driver_id": "D0008",
+            "eta_to_pickup_min": 15.9,
+            "distance_to_pickup_m": 8737,
+            "deadline_slack_min": -0.9,
+            "reason": "15.9 min by road to the pickup, about 0.9 min late."
+          },
+          "nearest": {
+            "driver_id": "D0008",
+            "eta_to_pickup_min": 15.9,
+            "distance_to_pickup_m": 8737,
+            "deadline_slack_min": -0.9,
+            "reason": "15.9 min by road to the pickup, about 0.9 min late."
+          }
+        },
+        {
+          "ref": "c40-08",
+          "order_id": "O00008",
+          "driver_id": "D0003",
+          "source": "llm",
+          "model": "gemini-3.5-flash-lite",
+          "free_drivers": 5,
+          "not_nearest": false,
+          "chosen": {
+            "driver_id": "D0003",
+            "eta_to_pickup_min": 9.2,
+            "distance_to_pickup_m": 4269,
+            "deadline_slack_min": 6.7,
+            "reason": "On-time delivery with positive slack and much shorter pickup time than others."
+          },
+          "nearest": {
+            "driver_id": "D0003",
+            "eta_to_pickup_min": 9.2,
+            "distance_to_pickup_m": 4269,
+            "deadline_slack_min": 6.7,
+            "reason": "9.2 min by road to the pickup, 6.7 min of slack."
+          }
+        },
+        {
+          "ref": "c40-09",
+          "order_id": "O00009",
+          "driver_id": "D0001",
+          "source": "llm",
+          "model": "gemini-3.5-flash-lite",
+          "free_drivers": 6,
+          "not_nearest": false,
+          "chosen": {
+            "driver_id": "D0001",
+            "eta_to_pickup_min": 4.1,
+            "distance_to_pickup_m": 1823,
+            "deadline_slack_min": 11.8,
+            "reason": "On time with plenty of spare time, short pickup time, and no waiting orders nearby."
+          },
+          "nearest": {
+            "driver_id": "D0001",
+            "eta_to_pickup_min": 4.1,
+            "distance_to_pickup_m": 1823,
+            "deadline_slack_min": 11.8,
+            "reason": "4.1 min by road to the pickup, 11.8 min of slack."
+          }
+        },
+        {
+          "ref": "c40-10",
+          "order_id": "O00010",
+          "driver_id": "D0005",
+          "source": "llm",
+          "model": "gemini-3.5-flash-lite",
+          "free_drivers": 5,
+          "not_nearest": false,
+          "chosen": {
+            "driver_id": "D0005",
+            "eta_to_pickup_min": 10.2,
+            "distance_to_pickup_m": 5857,
+            "deadline_slack_min": 7.4,
+            "reason": "Highest deadline slack and fastest pickup time among all candidates"
+          },
+          "nearest": {
+            "driver_id": "D0005",
+            "eta_to_pickup_min": 10.2,
+            "distance_to_pickup_m": 5857,
+            "deadline_slack_min": 7.4,
+            "reason": "10.2 min by road to the pickup, 7.4 min of slack."
+          }
+        },
+        {
+          "ref": "c40-11",
+          "order_id": "O00011",
+          "driver_id": "D0002",
+          "source": "llm",
+          "model": "gemini-3.5-flash-lite",
+          "free_drivers": 4,
+          "not_nearest": false,
+          "chosen": {
+            "driver_id": "D0002",
+            "eta_to_pickup_min": 13.5,
+            "distance_to_pickup_m": 6663,
+            "deadline_slack_min": 1.1,
+            "reason": "Only driver meeting the deadline with positive slack and much closer pickup."
+          },
+          "nearest": {
+            "driver_id": "D0002",
+            "eta_to_pickup_min": 13.5,
+            "distance_to_pickup_m": 6663,
+            "deadline_slack_min": 1.1,
+            "reason": "13.5 min by road to the pickup, 1.1 min of slack."
+          }
+        },
+        {
+          "ref": "c40-12",
+          "order_id": "O00012",
+          "driver_id": "D0007",
+          "source": "llm",
+          "model": "gemini-3.5-flash-lite",
+          "free_drivers": 3,
+          "not_nearest": false,
+          "chosen": {
+            "driver_id": "D0007",
+            "eta_to_pickup_min": 30.9,
+            "distance_to_pickup_m": 17007,
+            "deadline_slack_min": -14.2,
+            "reason": "Least late with the shortest pickup time and distance among all options"
+          },
+          "nearest": {
+            "driver_id": "D0007",
+            "eta_to_pickup_min": 30.9,
+            "distance_to_pickup_m": 17007,
+            "deadline_slack_min": -14.2,
+            "reason": "30.9 min by road to the pickup, about 14.2 min late."
+          }
+        },
+        {
+          "ref": "c40-13",
+          "order_id": "O00013",
+          "driver_id": "D0006",
+          "source": "llm",
+          "model": "gemini-3.5-flash-lite",
+          "free_drivers": 2,
+          "not_nearest": false,
+          "chosen": {
+            "driver_id": "D0006",
+            "eta_to_pickup_min": 21.1,
+            "distance_to_pickup_m": 10397,
+            "deadline_slack_min": -4.6,
+            "reason": "21.1 min by road to the pickup, about 4.6 min late."
+          },
+          "nearest": {
+            "driver_id": "D0006",
+            "eta_to_pickup_min": 21.1,
+            "distance_to_pickup_m": 10397,
+            "deadline_slack_min": -4.6,
+            "reason": "21.1 min by road to the pickup, about 4.6 min late."
+          }
+        },
+        {
+          "ref": "c40-14",
+          "order_id": "O00014",
+          "driver_id": "D0009",
+          "source": "llm",
+          "model": "gemini-3.5-flash-lite",
+          "free_drivers": 1,
+          "not_nearest": false,
+          "chosen": {
+            "driver_id": "D0009",
+            "eta_to_pickup_min": 16.4,
+            "distance_to_pickup_m": 8215,
+            "deadline_slack_min": -0.9,
+            "reason": "16.4 min by road to the pickup, about 0.9 min late."
+          },
+          "nearest": {
+            "driver_id": "D0009",
+            "eta_to_pickup_min": 16.4,
+            "distance_to_pickup_m": 8215,
+            "deadline_slack_min": -0.9,
+            "reason": "16.4 min by road to the pickup, about 0.9 min late."
+          }
+        },
+        {
+          "ref": "c40-15",
+          "order_id": "O00015",
+          "driver_id": "D0010",
+          "source": "llm",
+          "model": "gemini-3.5-flash-lite",
+          "free_drivers": 1,
+          "not_nearest": false,
+          "chosen": {
+            "driver_id": "D0010",
+            "eta_to_pickup_min": 6.0,
+            "distance_to_pickup_m": 2977,
+            "deadline_slack_min": 8.1,
+            "reason": "On time with positive slack, zero waiting orders and zero incidents nearby."
+          },
+          "nearest": {
+            "driver_id": "D0010",
+            "eta_to_pickup_min": 6.0,
+            "distance_to_pickup_m": 2977,
+            "deadline_slack_min": 8.1,
+            "reason": "6 min by road to the pickup, 8.1 min of slack."
+          }
+        },
+        {
+          "ref": "c40-16",
+          "order_id": "O00016",
+          "driver_id": "D0004",
+          "source": "llm",
+          "model": "gemini-3.5-flash-lite",
+          "free_drivers": 1,
+          "not_nearest": false,
+          "chosen": {
+            "driver_id": "D0004",
+            "eta_to_pickup_min": 22.0,
+            "distance_to_pickup_m": 12609,
+            "deadline_slack_min": -7.2,
+            "reason": "22 min by road to the pickup, about 7.2 min late."
+          },
+          "nearest": {
+            "driver_id": "D0004",
+            "eta_to_pickup_min": 22.0,
+            "distance_to_pickup_m": 12609,
+            "deadline_slack_min": -7.2,
+            "reason": "22 min by road to the pickup, about 7.2 min late."
+          }
+        },
+        {
+          "ref": "c40-17",
+          "order_id": "O00017",
+          "driver_id": "D0008",
+          "source": "llm",
+          "model": "gemini-3.5-flash-lite",
+          "free_drivers": 1,
+          "not_nearest": false,
+          "chosen": {
+            "driver_id": "D0008",
+            "eta_to_pickup_min": 39.5,
+            "distance_to_pickup_m": 19246,
+            "deadline_slack_min": -32.5,
+            "reason": "39.5 min by road to the pickup, about 32.5 min late."
+          },
+          "nearest": {
+            "driver_id": "D0008",
+            "eta_to_pickup_min": 39.5,
+            "distance_to_pickup_m": 19246,
+            "deadline_slack_min": -32.5,
+            "reason": "39.5 min by road to the pickup, about 32.5 min late."
+          }
+        },
+        {
+          "ref": "c40-18",
+          "order_id": "O00018",
+          "driver_id": "D0001",
+          "source": "llm",
+          "model": "gemini-3.5-flash-lite",
+          "free_drivers": 1,
+          "not_nearest": false,
+          "chosen": {
+            "driver_id": "D0001",
+            "eta_to_pickup_min": 13.3,
+            "distance_to_pickup_m": 6976,
+            "deadline_slack_min": -4.1,
+            "reason": "13.3 min by road to the pickup, about 4.1 min late."
+          },
+          "nearest": {
+            "driver_id": "D0001",
+            "eta_to_pickup_min": 13.3,
+            "distance_to_pickup_m": 6976,
+            "deadline_slack_min": -4.1,
+            "reason": "13.3 min by road to the pickup, about 4.1 min late."
+          }
+        },
+        {
+          "ref": "c40-19",
+          "order_id": "O00019",
+          "driver_id": "D0003",
+          "source": "llm",
+          "model": "gemini-3.5-flash-lite",
+          "free_drivers": 1,
+          "not_nearest": false,
+          "chosen": {
+            "driver_id": "D0003",
+            "eta_to_pickup_min": 23.3,
+            "distance_to_pickup_m": 12182,
+            "deadline_slack_min": -10.0,
+            "reason": "Only available candidate, despite being late by ten minutes and having a long pickup drive."
+          },
+          "nearest": {
+            "driver_id": "D0003",
+            "eta_to_pickup_min": 23.3,
+            "distance_to_pickup_m": 12182,
+            "deadline_slack_min": -10.0,
+            "reason": "23.3 min by road to the pickup, about 10 min late."
+          }
+        },
+        {
+          "ref": "c40-20",
+          "order_id": "O00020",
+          "driver_id": "D0002",
+          "source": "llm",
+          "model": "gemini-3.5-flash-lite",
+          "free_drivers": 1,
+          "not_nearest": false,
+          "chosen": {
+            "driver_id": "D0002",
+            "eta_to_pickup_min": 19.0,
+            "distance_to_pickup_m": 10829,
+            "deadline_slack_min": -2.5,
+            "reason": "19 min by road to the pickup, about 2.5 min late."
+          },
+          "nearest": {
+            "driver_id": "D0002",
+            "eta_to_pickup_min": 19.0,
+            "distance_to_pickup_m": 10829,
+            "deadline_slack_min": -2.5,
+            "reason": "19 min by road to the pickup, about 2.5 min late."
+          }
+        },
+        {
+          "ref": "c40-21",
+          "order_id": "O00021",
+          "driver_id": "D0010",
+          "source": "llm",
+          "model": "gemini-3.5-flash-lite",
+          "free_drivers": 1,
+          "not_nearest": false,
+          "chosen": {
+            "driver_id": "D0010",
+            "eta_to_pickup_min": 33.9,
+            "distance_to_pickup_m": 16652,
+            "deadline_slack_min": -20.1,
+            "reason": "33.9 min by road to the pickup, about 20.1 min late."
+          },
+          "nearest": {
+            "driver_id": "D0010",
+            "eta_to_pickup_min": 33.9,
+            "distance_to_pickup_m": 16652,
+            "deadline_slack_min": -20.1,
+            "reason": "33.9 min by road to the pickup, about 20.1 min late."
+          }
+        },
+        {
+          "ref": "c40-22",
+          "order_id": "O00022",
+          "driver_id": "D0005",
+          "source": "llm",
+          "model": "gemini-3.5-flash-lite",
+          "free_drivers": 1,
+          "not_nearest": false,
+          "chosen": {
+            "driver_id": "D0005",
+            "eta_to_pickup_min": 25.5,
+            "distance_to_pickup_m": 13364,
+            "deadline_slack_min": -16.6,
+            "reason": "Only available candidate, despite being far and late by 17 minutes."
+          },
+          "nearest": {
+            "driver_id": "D0005",
+            "eta_to_pickup_min": 25.5,
+            "distance_to_pickup_m": 13364,
+            "deadline_slack_min": -16.6,
+            "reason": "25.5 min by road to the pickup, about 16.6 min late."
+          }
+        },
+        {
+          "ref": "c40-23",
+          "order_id": "O00023",
+          "driver_id": "D0009",
+          "source": "llm",
+          "model": "gemini-3.5-flash-lite",
+          "free_drivers": 1,
+          "not_nearest": false,
+          "chosen": {
+            "driver_id": "D0009",
+            "eta_to_pickup_min": 14.9,
+            "distance_to_pickup_m": 8228,
+            "deadline_slack_min": -3.2,
+            "reason": "14.9 min by road to the pickup, about 3.2 min late."
+          },
+          "nearest": {
+            "driver_id": "D0009",
+            "eta_to_pickup_min": 14.9,
+            "distance_to_pickup_m": 8228,
+            "deadline_slack_min": -3.2,
+            "reason": "14.9 min by road to the pickup, about 3.2 min late."
+          }
+        },
+        {
+          "ref": "c40-24",
+          "order_id": "O00024",
+          "driver_id": "D0001",
+          "source": "llm",
+          "model": "gemini-3.5-flash-lite",
+          "free_drivers": 2,
+          "not_nearest": false,
+          "chosen": {
+            "driver_id": "D0001",
+            "eta_to_pickup_min": 38.0,
+            "distance_to_pickup_m": 21149,
+            "deadline_slack_min": -19.5,
+            "reason": "38 min by road to the pickup, about 19.5 min late."
+          },
+          "nearest": {
+            "driver_id": "D0001",
+            "eta_to_pickup_min": 38.0,
+            "distance_to_pickup_m": 21149,
+            "deadline_slack_min": -19.5,
+            "reason": "38 min by road to the pickup, about 19.5 min late."
+          }
+        },
+        {
+          "ref": "c40-25",
+          "order_id": "O00025",
+          "driver_id": "D0006",
+          "source": "llm",
+          "model": "gemini-3.5-flash-lite",
+          "free_drivers": 1,
+          "not_nearest": false,
+          "chosen": {
+            "driver_id": "D0006",
+            "eta_to_pickup_min": 8.9,
+            "distance_to_pickup_m": 5273,
+            "deadline_slack_min": 9.5,
+            "reason": "Only available candidate with positive schedule slack and no waiting orders nearby."
+          },
+          "nearest": {
+            "driver_id": "D0006",
+            "eta_to_pickup_min": 8.9,
+            "distance_to_pickup_m": 5273,
+            "deadline_slack_min": 9.5,
+            "reason": "8.9 min by road to the pickup, 9.5 min of slack."
+          }
+        },
+        {
+          "ref": "c40-26",
+          "order_id": "O00026",
+          "driver_id": "D0004",
+          "source": "llm",
+          "model": "gemini-3.5-flash-lite",
+          "free_drivers": 1,
+          "not_nearest": false,
+          "chosen": {
+            "driver_id": "D0004",
+            "eta_to_pickup_min": 23.8,
+            "distance_to_pickup_m": 11941,
+            "deadline_slack_min": -6.6,
+            "reason": "23.8 min by road to the pickup, about 6.6 min late."
+          },
+          "nearest": {
+            "driver_id": "D0004",
+            "eta_to_pickup_min": 23.8,
+            "distance_to_pickup_m": 11941,
+            "deadline_slack_min": -6.6,
+            "reason": "23.8 min by road to the pickup, about 6.6 min late."
+          }
+        },
+        {
+          "ref": "c40-27",
+          "order_id": "O00027",
+          "driver_id": "D0007",
+          "source": "llm",
+          "model": "gemini-3.5-flash-lite",
+          "free_drivers": 1,
+          "not_nearest": false,
+          "chosen": {
+            "driver_id": "D0007",
+            "eta_to_pickup_min": 8.5,
+            "distance_to_pickup_m": 4778,
+            "deadline_slack_min": 8.8,
+            "reason": "Available with zero nearby waiting orders and ample slack time."
+          },
+          "nearest": {
+            "driver_id": "D0007",
+            "eta_to_pickup_min": 8.5,
+            "distance_to_pickup_m": 4778,
+            "deadline_slack_min": 8.8,
+            "reason": "8.5 min by road to the pickup, 8.8 min of slack."
+          }
+        },
+        {
+          "ref": "c40-28",
+          "order_id": "O00028",
+          "driver_id": "D0003",
+          "source": "llm",
+          "model": "gemini-3.5-flash-lite",
+          "free_drivers": 1,
+          "not_nearest": false,
+          "chosen": {
+            "driver_id": "D0003",
+            "eta_to_pickup_min": 26.1,
+            "distance_to_pickup_m": 13742,
+            "deadline_slack_min": -12.0,
+            "reason": "26.1 min by road to the pickup, about 12 min late."
+          },
+          "nearest": {
+            "driver_id": "D0003",
+            "eta_to_pickup_min": 26.1,
+            "distance_to_pickup_m": 13742,
+            "deadline_slack_min": -12.0,
+            "reason": "26.1 min by road to the pickup, about 12 min late."
+          }
+        },
+        {
+          "ref": "c40-29",
+          "order_id": "O00029",
+          "driver_id": "D0002",
+          "source": "llm",
+          "model": "gemini-3.5-flash-lite",
+          "free_drivers": 1,
+          "not_nearest": false,
+          "chosen": {
+            "driver_id": "D0002",
+            "eta_to_pickup_min": 30.7,
+            "distance_to_pickup_m": 15203,
+            "deadline_slack_min": -19.6,
+            "reason": "30.7 min by road to the pickup, about 19.6 min late."
+          },
+          "nearest": {
+            "driver_id": "D0002",
+            "eta_to_pickup_min": 30.7,
+            "distance_to_pickup_m": 15203,
+            "deadline_slack_min": -19.6,
+            "reason": "30.7 min by road to the pickup, about 19.6 min late."
+          }
+        },
+        {
+          "ref": "c40-30",
+          "order_id": "O00030",
+          "driver_id": "D0008",
+          "source": "llm",
+          "model": "gemini-3.5-flash-lite",
+          "free_drivers": 1,
+          "not_nearest": false,
+          "chosen": {
+            "driver_id": "D0008",
+            "eta_to_pickup_min": 12.3,
+            "distance_to_pickup_m": 6024,
+            "deadline_slack_min": -3.4,
+            "reason": "Only available candidate, though will miss deadline and has a long drive to pickup."
+          },
+          "nearest": {
+            "driver_id": "D0008",
+            "eta_to_pickup_min": 12.3,
+            "distance_to_pickup_m": 6024,
+            "deadline_slack_min": -3.4,
+            "reason": "12.3 min by road to the pickup, about 3.4 min late."
+          }
+        },
+        {
+          "ref": "c40-31",
+          "order_id": "O00031",
+          "driver_id": "D0005",
+          "source": "llm",
+          "model": "gemini-3.5-flash-lite",
+          "free_drivers": 1,
+          "not_nearest": false,
+          "chosen": {
+            "driver_id": "D0005",
+            "eta_to_pickup_min": 8.3,
+            "distance_to_pickup_m": 3822,
+            "deadline_slack_min": -1.3,
+            "reason": "8.3 min by road to the pickup, about 1.3 min late."
+          },
+          "nearest": {
+            "driver_id": "D0005",
+            "eta_to_pickup_min": 8.3,
+            "distance_to_pickup_m": 3822,
+            "deadline_slack_min": -1.3,
+            "reason": "8.3 min by road to the pickup, about 1.3 min late."
+          }
+        },
+        {
+          "ref": "c40-32",
+          "order_id": "O00032",
+          "driver_id": "D0010",
+          "source": "llm",
+          "model": "gemini-3.5-flash-lite",
+          "free_drivers": 1,
+          "not_nearest": false,
+          "chosen": {
+            "driver_id": "D0010",
+            "eta_to_pickup_min": 46.8,
+            "distance_to_pickup_m": 25627,
+            "deadline_slack_min": -39.8,
+            "reason": "46.8 min by road to the pickup, about 39.8 min late."
+          },
+          "nearest": {
+            "driver_id": "D0010",
+            "eta_to_pickup_min": 46.8,
+            "distance_to_pickup_m": 25627,
+            "deadline_slack_min": -39.8,
+            "reason": "46.8 min by road to the pickup, about 39.8 min late."
+          }
+        },
+        {
+          "ref": "c40-33",
+          "order_id": "O00033",
+          "driver_id": "D0009",
+          "source": "llm",
+          "model": "gemini-3.5-flash-lite",
+          "free_drivers": 1,
+          "not_nearest": false,
+          "chosen": {
+            "driver_id": "D0009",
+            "eta_to_pickup_min": 40.1,
+            "distance_to_pickup_m": 20787,
+            "deadline_slack_min": -39.4,
+            "reason": "Only option, but late and very far away with a long wait time."
+          },
+          "nearest": {
+            "driver_id": "D0009",
+            "eta_to_pickup_min": 40.1,
+            "distance_to_pickup_m": 20787,
+            "deadline_slack_min": -39.4,
+            "reason": "40.1 min by road to the pickup, about 39.4 min late."
+          }
+        },
+        {
+          "ref": "c40-34",
+          "order_id": "O00034",
+          "driver_id": "D0006",
+          "source": "llm",
+          "model": "gemini-3.5-flash-lite",
+          "free_drivers": 1,
+          "not_nearest": false,
+          "chosen": {
+            "driver_id": "D0006",
+            "eta_to_pickup_min": 6.3,
+            "distance_to_pickup_m": 2986,
+            "deadline_slack_min": -4.7,
+            "reason": "6.3 min by road to the pickup, about 4.7 min late."
+          },
+          "nearest": {
+            "driver_id": "D0006",
+            "eta_to_pickup_min": 6.3,
+            "distance_to_pickup_m": 2986,
+            "deadline_slack_min": -4.7,
+            "reason": "6.3 min by road to the pickup, about 4.7 min late."
+          }
+        },
+        {
+          "ref": "c40-35",
+          "order_id": "O00035",
+          "driver_id": "D0007",
+          "source": "llm",
+          "model": "gemini-3.5-flash-lite",
+          "free_drivers": 1,
+          "not_nearest": false,
+          "chosen": {
+            "driver_id": "D0007",
+            "eta_to_pickup_min": 7.5,
+            "distance_to_pickup_m": 3882,
+            "deadline_slack_min": -7.7,
+            "reason": "Only available candidate, though delivery will be late"
+          },
+          "nearest": {
+            "driver_id": "D0007",
+            "eta_to_pickup_min": 7.5,
+            "distance_to_pickup_m": 3882,
+            "deadline_slack_min": -7.7,
+            "reason": "7.5 min by road to the pickup, about 7.7 min late."
+          }
+        },
+        {
+          "ref": "c40-36",
+          "order_id": "O00036",
+          "driver_id": "D0008",
+          "source": "llm",
+          "model": "gemini-3.5-flash-lite",
+          "free_drivers": 1,
+          "not_nearest": false,
+          "chosen": {
+            "driver_id": "D0008",
+            "eta_to_pickup_min": 30.6,
+            "distance_to_pickup_m": 17157,
+            "deadline_slack_min": -32.0,
+            "reason": "The only available option despite arriving late and far away."
+          },
+          "nearest": {
+            "driver_id": "D0008",
+            "eta_to_pickup_min": 30.6,
+            "distance_to_pickup_m": 17157,
+            "deadline_slack_min": -32.0,
+            "reason": "30.6 min by road to the pickup, about 32 min late."
+          }
+        },
+        {
+          "ref": "c40-37",
+          "order_id": "O00037",
+          "driver_id": "D0005",
+          "source": "llm",
+          "model": "gemini-3.5-flash-lite",
+          "free_drivers": 1,
+          "not_nearest": false,
+          "chosen": {
+            "driver_id": "D0005",
+            "eta_to_pickup_min": 17.9,
+            "distance_to_pickup_m": 9251,
+            "deadline_slack_min": -16.9,
+            "reason": "17.9 min by road to the pickup, about 16.9 min late."
+          },
+          "nearest": {
+            "driver_id": "D0005",
+            "eta_to_pickup_min": 17.9,
+            "distance_to_pickup_m": 9251,
+            "deadline_slack_min": -16.9,
+            "reason": "17.9 min by road to the pickup, about 16.9 min late."
+          }
+        },
+        {
+          "ref": "c40-38",
+          "order_id": "O00038",
+          "driver_id": "D0004",
+          "source": "llm",
+          "model": "gemini-3.5-flash-lite",
+          "free_drivers": 1,
+          "not_nearest": false,
+          "chosen": {
+            "driver_id": "D0004",
+            "eta_to_pickup_min": 27.1,
+            "distance_to_pickup_m": 13319,
+            "deadline_slack_min": -27.4,
+            "reason": "Only available option despite being late with a long pickup time"
+          },
+          "nearest": {
+            "driver_id": "D0004",
+            "eta_to_pickup_min": 27.1,
+            "distance_to_pickup_m": 13319,
+            "deadline_slack_min": -27.4,
+            "reason": "27.1 min by road to the pickup, about 27.4 min late."
+          }
+        },
+        {
+          "ref": "c40-39",
+          "order_id": "O00039",
+          "driver_id": "D0003",
+          "source": "llm",
+          "model": "gemini-3.5-flash-lite",
+          "free_drivers": 1,
+          "not_nearest": false,
+          "chosen": {
+            "driver_id": "D0003",
+            "eta_to_pickup_min": 4.8,
+            "distance_to_pickup_m": 2759,
+            "deadline_slack_min": -8.2,
+            "reason": "Only available driver, despite missing the deadline by 8 minutes."
+          },
+          "nearest": {
+            "driver_id": "D0003",
+            "eta_to_pickup_min": 4.8,
+            "distance_to_pickup_m": 2759,
+            "deadline_slack_min": -8.2,
+            "reason": "4.8 min by road to the pickup, about 8.2 min late."
+          }
+        },
+        {
+          "ref": "c40-40",
+          "order_id": "O00040",
+          "driver_id": "D0006",
+          "source": "llm",
+          "model": "gemini-3.5-flash-lite",
+          "free_drivers": 1,
+          "not_nearest": false,
+          "chosen": {
+            "driver_id": "D0006",
+            "eta_to_pickup_min": 28.6,
+            "distance_to_pickup_m": 15152,
+            "deadline_slack_min": -32.1,
+            "reason": "Only available driver, but will be late by thirty two minutes."
+          },
+          "nearest": {
+            "driver_id": "D0006",
+            "eta_to_pickup_min": 28.6,
+            "distance_to_pickup_m": 15152,
+            "deadline_slack_min": -32.1,
+            "reason": "28.6 min by road to the pickup, about 32.1 min late."
+          }
+        }
+      ],
+      "orders": [
+        {
+          "ref": "c40-01",
+          "order_id": "O00001",
+          "driver_id": "D0001",
+          "late_min": 0.0,
+          "km": 10.08,
+          "delivered": true
+        },
+        {
+          "ref": "c40-02",
+          "order_id": "O00002",
+          "driver_id": "D0002",
+          "late_min": 0.0,
+          "km": 11.92,
+          "delivered": true
+        },
+        {
+          "ref": "c40-03",
+          "order_id": "O00003",
+          "driver_id": "D0003",
+          "late_min": 0.0,
+          "km": 8.46,
+          "delivered": true
+        },
+        {
+          "ref": "c40-04",
+          "order_id": "O00004",
+          "driver_id": "D0004",
+          "late_min": 0.0,
+          "km": 15.1,
+          "delivered": true
+        },
+        {
+          "ref": "c40-05",
+          "order_id": "O00005",
+          "driver_id": "D0005",
+          "late_min": 0.0,
+          "km": 9.14,
+          "delivered": true
+        },
+        {
+          "ref": "c40-06",
+          "order_id": "O00006",
+          "driver_id": "D0010",
+          "late_min": 0.0,
+          "km": 9.4,
+          "delivered": true
+        },
+        {
+          "ref": "c40-07",
+          "order_id": "O00007",
+          "driver_id": "D0008",
+          "late_min": 0.8,
+          "km": 13.12,
+          "delivered": true
+        },
+        {
+          "ref": "c40-08",
+          "order_id": "O00008",
+          "driver_id": "D0003",
+          "late_min": 0.0,
+          "km": 11.64,
+          "delivered": true
+        },
+        {
+          "ref": "c40-09",
+          "order_id": "O00009",
+          "driver_id": "D0001",
+          "late_min": 0.0,
+          "km": 8.24,
+          "delivered": true
+        },
+        {
+          "ref": "c40-10",
+          "order_id": "O00010",
+          "driver_id": "D0005",
+          "late_min": 0.0,
+          "km": 15.94,
+          "delivered": true
+        },
+        {
+          "ref": "c40-11",
+          "order_id": "O00011",
+          "driver_id": "D0002",
+          "late_min": 0.0,
+          "km": 11.43,
+          "delivered": true
+        },
+        {
+          "ref": "c40-12",
+          "order_id": "O00012",
+          "driver_id": "D0007",
+          "late_min": 14.3,
+          "km": 25.17,
+          "delivered": true
+        },
+        {
+          "ref": "c40-13",
+          "order_id": "O00013",
+          "driver_id": "D0006",
+          "late_min": 4.57,
+          "km": 17.66,
+          "delivered": true
+        },
+        {
+          "ref": "c40-14",
+          "order_id": "O00014",
+          "driver_id": "D0009",
+          "late_min": 1.03,
+          "km": 13.44,
+          "delivered": true
+        },
+        {
+          "ref": "c40-15",
+          "order_id": "O00015",
+          "driver_id": "D0010",
+          "late_min": 0.0,
+          "km": 9.04,
+          "delivered": true
+        },
+        {
+          "ref": "c40-16",
+          "order_id": "O00016",
+          "driver_id": "D0004",
+          "late_min": 7.23,
+          "km": 20.2,
+          "delivered": true
+        },
+        {
+          "ref": "c40-17",
+          "order_id": "O00017",
+          "driver_id": "D0008",
+          "late_min": 32.57,
+          "km": 23.1,
+          "delivered": true
+        },
+        {
+          "ref": "c40-18",
+          "order_id": "O00018",
+          "driver_id": "D0001",
+          "late_min": 4.13,
+          "km": 10.14,
+          "delivered": true
+        },
+        {
+          "ref": "c40-19",
+          "order_id": "O00019",
+          "driver_id": "D0003",
+          "late_min": 9.93,
+          "km": 17.45,
+          "delivered": true
+        },
+        {
+          "ref": "c40-20",
+          "order_id": "O00020",
+          "driver_id": "D0002",
+          "late_min": 2.57,
+          "km": 21.4,
+          "delivered": true
+        },
+        {
+          "ref": "c40-21",
+          "order_id": "O00021",
+          "driver_id": "D0010",
+          "late_min": 20.1,
+          "km": 22.58,
+          "delivered": true
+        },
+        {
+          "ref": "c40-22",
+          "order_id": "O00022",
+          "driver_id": "D0005",
+          "late_min": 16.67,
+          "km": 19.3,
+          "delivered": true
+        },
+        {
+          "ref": "c40-23",
+          "order_id": "O00023",
+          "driver_id": "D0009",
+          "late_min": 3.2,
+          "km": 21.45,
+          "delivered": true
+        },
+        {
+          "ref": "c40-24",
+          "order_id": "O00024",
+          "driver_id": "D0001",
+          "late_min": 19.53,
+          "km": 32.03,
+          "delivered": true
+        },
+        {
+          "ref": "c40-25",
+          "order_id": "O00025",
+          "driver_id": "D0006",
+          "late_min": 0.0,
+          "km": 16.14,
+          "delivered": true
+        },
+        {
+          "ref": "c40-26",
+          "order_id": "O00026",
+          "driver_id": "D0004",
+          "late_min": 6.47,
+          "km": 20.69,
+          "delivered": true
+        },
+        {
+          "ref": "c40-27",
+          "order_id": "O00027",
+          "driver_id": "D0007",
+          "late_min": 0.0,
+          "km": 13.96,
+          "delivered": true
+        },
+        {
+          "ref": "c40-28",
+          "order_id": "O00028",
+          "driver_id": "D0003",
+          "late_min": 12.1,
+          "km": 18.03,
+          "delivered": true
+        },
+        {
+          "ref": "c40-29",
+          "order_id": "O00029",
+          "driver_id": "D0002",
+          "late_min": 19.73,
+          "km": 19.13,
+          "delivered": true
+        },
+        {
+          "ref": "c40-30",
+          "order_id": "O00030",
+          "driver_id": "D0008",
+          "late_min": 3.43,
+          "km": 10.45,
+          "delivered": true
+        },
+        {
+          "ref": "c40-31",
+          "order_id": "O00031",
+          "driver_id": "D0005",
+          "late_min": 1.3,
+          "km": 8.97,
+          "delivered": true
+        },
+        {
+          "ref": "c40-32",
+          "order_id": "O00032",
+          "driver_id": "D0010",
+          "late_min": 39.83,
+          "km": 33.65,
+          "delivered": true
+        },
+        {
+          "ref": "c40-33",
+          "order_id": "O00033",
+          "driver_id": "D0009",
+          "late_min": 39.3,
+          "km": 28.05,
+          "delivered": true
+        },
+        {
+          "ref": "c40-34",
+          "order_id": "O00034",
+          "driver_id": "D0006",
+          "late_min": 4.7,
+          "km": 9.34,
+          "delivered": true
+        },
+        {
+          "ref": "c40-35",
+          "order_id": "O00035",
+          "driver_id": "D0007",
+          "late_min": 7.73,
+          "km": 12.79,
+          "delivered": true
+        },
+        {
+          "ref": "c40-36",
+          "order_id": "O00036",
+          "driver_id": "D0008",
+          "late_min": 31.93,
+          "km": 26.21,
+          "delivered": true
+        },
+        {
+          "ref": "c40-37",
+          "order_id": "O00037",
+          "driver_id": "D0005",
+          "late_min": 16.97,
+          "km": 18.46,
+          "delivered": true
+        },
+        {
+          "ref": "c40-38",
+          "order_id": "O00038",
+          "driver_id": "D0004",
+          "late_min": 27.27,
+          "km": 21.96,
+          "delivered": true
+        },
+        {
+          "ref": "c40-39",
+          "order_id": "O00039",
+          "driver_id": "D0003",
+          "late_min": 8.23,
+          "km": 7.78,
+          "delivered": true
+        },
+        {
+          "ref": "c40-40",
+          "order_id": "O00040",
+          "driver_id": "D0006",
+          "late_min": 31.97,
+          "km": 25.89,
+          "delivered": true
+        }
+      ]
     }
   },
-  "why": null
+  "why": "The AI is not better. Groq: exactly the rule's result. Gemini: one order fewer on time (13 against 14) and 1.2 km less. Reason 1: in 26 of 40 decisions only one driver was free, so there was nothing to choose. Reason 2: the time from pickup to drop-off is the same for every driver, so the nearest driver by road time also has the most time to spare. The numbers that the AI gets point to the same driver as the rule. In 27 of the 28 AI decisions with a choice (14 per model) the AI took the nearest one. The one exception cost an order: for c40-03 Gemini took D0003 (7.8 minutes away, 3,694 m) and not D0004 (7.4 minutes, 3,886 m), because the way was shorter in metres. That order was on time anyway, but the drivers now stood in other places, and later c40-07 came 0.8 minutes late. In the rule run it was on time."
 }

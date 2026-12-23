@@ -17,7 +17,7 @@ import WebSocket from "ws";
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const { values: args } = parseArgs({
   options: {
-    steps: { type: "string", default: "50,100,200,400,800,1600,3200,6400" },
+    steps: { type: "string", default: "50,100,200,400,800,1600,3200,6400,9600,12800,16000,20000" },
     seconds: { type: "string", default: "60" },
     out: { type: "string", default: resolve(REPO, "docs/results/scale.json") },
   },
@@ -25,6 +25,7 @@ const { values: args } = parseArgs({
 const SECONDS = Number(args.seconds);
 const WARM_UP_S = 15; // the new drivers appear and the map settles
 const LIMIT_MS = 2000; // from the brief: updates within 2 seconds
+const TICK_MS = 1000; // the simulator must finish its own work in this time, or it is the weak part itself
 const SPEED = 10;
 const run = promisify(execFile);
 const wait = (ms) => new Promise((done) => setTimeout(done, ms));
@@ -83,6 +84,8 @@ async function runStep(browser, drivers) {
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
   const pageErrors = [];
   page.on("pageerror", (error) => pageErrors.push(String(error)));
+  let pageClosed = 0;
+  page.on("websocket", (socket) => socket.on("close", () => (pageClosed += 1)));
   const cpu = {};
   let measuring = true;
   const heard = listen();
@@ -102,7 +105,7 @@ async function runStep(browser, drivers) {
     const summary = JSON.parse(stdout);
     const load = await settledLoad();
     await wait(1000);
-    return judge({ startedAt, drivers, inPage, heard, cpu, summary, load, pageErrors, simulatorLog: stderr });
+    return judge({ startedAt, drivers, inPage, heard, cpu, summary, load, pageErrors, pageClosed, simulatorLog: stderr });
   } finally {
     measuring = false;
     heard.stop();
@@ -130,7 +133,7 @@ async function settledLoad() {
   return load;
 }
 
-function judge({ startedAt, drivers, inPage, heard, cpu, summary, load, pageErrors, simulatorLog }) {
+function judge({ startedAt, drivers, inPage, heard, cpu, summary, load, pageErrors, pageClosed, simulatorLog }) {
   const backendErrors = compose("logs", "--no-log-prefix", "--since", startedAt, "backend").split("\n")
     .filter((line) => / ERROR |Traceback/.test(line));
   const simulatorErrors = simulatorLog.split("\n").filter((line) => /closed|Could not|dropped|refused|not reachable/i.test(line));
@@ -142,20 +145,24 @@ function judge({ startedAt, drivers, inPage, heard, cpu, summary, load, pageErro
     server_p95_ms: percentile(heard.latencies, 0.95),
     points_sent: summary.points_sent,
     lost_to_server: summary.points_sent - load.points_received,
-    lost_to_page: load.points_moved - heard.points,
+    lost_to_page: load.points_moved - load.points_replaced - heard.points,
+    replaced: load.points_replaced, // a newer position of the same driver came before the next send
     refused: load.points_refused,
     db_write_ms_p50: load.db_write_ms_p50, db_write_ms_p95: load.db_write_ms_p95,
     cpu_pct: cpuPct, backend_cpu_pct: cpuPct.backend?.avg ?? null,
     simulator_own_work_ms_p95: summary.move_ms_p95, simulator_tick_ms_p95: summary.tick_ms_p95,
     errors: [...new Set([...backendErrors, ...simulatorErrors, ...pageErrors])].slice(0, 5),
-    listener_closed: heard.closed,
+    listener_closed: heard.closed, page_closed: pageClosed,
   };
   const why = [];
+  if (step.simulator_own_work_ms_p95 > TICK_MS) why.push(`the simulator needs ${step.simulator_own_work_ms_p95} ms for one second of driving, so it is the limit here, not the server`);
   if (step.p95_ms === null) why.push("the page got no position at all");
   if (step.p95_ms > LIMIT_MS) why.push(`page p95 ${step.p95_ms} ms is over ${LIMIT_MS} ms`);
   if (step.server_p95_ms > LIMIT_MS) why.push(`server p95 ${step.server_p95_ms} ms is over ${LIMIT_MS} ms`);
   if (step.errors.length) why.push(`errors: ${step.errors[0].slice(0, 160)}`);
   if (step.listener_closed) why.push("the server closed a slow connection");
+  if (step.lost_to_page !== 0) why.push(`${step.lost_to_page} positions never reached the page`);
+  if (step.page_closed) why.push("the page lost its connection");
   if (step.lost_to_server > 0) why.push(`${step.lost_to_server} points never reached the server`);
   return { ...step, failed_because: why };
 }
