@@ -144,8 +144,10 @@ Key technical choices, what else we considered, and what we gave up. Newest at t
 - **Considered:** OSRM (big download), the driver's own speed (jumps around with GPS errors).
 - **Trade-off:** no traffic. Delays come from incidents. Between two steps the ETA does not change.
 - Road names come from OpenStreetMap in a separate file (`road_names.json`), so the road graph, and with it every scenario, stayed exactly the same.
+- **Checked:** 31 real deliveries in the normal shift (23 Dec). Half of the ETAs set on accept were within 0.11 simulated minutes, the worst was 5.31 minutes too early. After pickup, all were within 0.16 minutes.
 
 ### 18. Known limits
+- The ETA does not know which way a driver is facing. It assumes they can turn around at once, but they first drive on to the next junction. So some ETAs are a few minutes too early until pickup, and then correct.
 - The shift never ends, so `location_history` grows by about 50 rows a second. `docker compose restart simulator` empties it.
 - If the reply to a pickup or delivery is lost after the backend saved it, the retry gets 409 and the simulated driver drops the job.
 - `/api/admin/reset` and `/ws/ingest` have no login. That is fine on a laptop, not on the internet.
