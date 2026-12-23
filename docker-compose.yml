@@ -24,7 +24,10 @@ services:
     environment:
       DATABASE_URL: postgresql://${POSTGRES_USER:-fleet}:${POSTGRES_PASSWORD:-fleet}@db:5432/${POSTGRES_DB:-fleet}
       ROAD_GRAPH_PATH: /roads/chennai_graph.graphml
+      LLM_CACHE_DIR: /llm-cache
+      GROQ_MODEL: ${GROQ_MODEL:-openai/gpt-oss-120b}
     volumes:
+      - llmcache:/llm-cache          # AI replies are kept, so a repeated run costs no quota
       - ./simulator/data:/roads:ro   # same road graph file the simulator uses
     ports:
       - "8000:8000"
@@ -63,3 +66,4 @@ services:
 
 volumes:
   dbdata:
+  llmcache:

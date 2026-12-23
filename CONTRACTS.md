@@ -150,6 +150,16 @@ CREATE TABLE incidents (
   sim_ts             timestamptz NOT NULL
 );
 
+-- A note from a driver page, saved before the AI reads it. incident_id is null until then (§2.4).
+CREATE TABLE voice_notes (
+  id          bigserial PRIMARY KEY,
+  driver_id   text NOT NULL REFERENCES drivers(id),
+  text        text NOT NULL,
+  loc         geography(Point, 4326) NOT NULL,             -- where the driver was when the note was saved
+  sim_ts      timestamptz NOT NULL,
+  incident_id text REFERENCES incidents(id)
+);
+
 -- Every order/incident event, for live push and for replay after a dispatcher reconnects.
 CREATE TABLE events (
   event_id   bigserial PRIMARY KEY,
@@ -230,8 +240,8 @@ It stays as it is on delivery, so it can be compared with `delivered_sim`.
 | POST | `/api/orders/{id}/pickup` | `{"driver_id", "sim_ts"}` | `Order` | 404, 409 `bad_status` |
 | POST | `/api/orders/{id}/deliver` | `{"driver_id", "sim_ts", "distance_m"}` | `Order` | 404, 409 `bad_status` |
 | POST | `/api/orders/{id}/cancel` | – | `Order` | 404, 409 `order_not_open` |
-| POST | `/api/orders/{id}/suggestions` | `{"mode": "ai"\|"rule"}` | `Suggestions` (§2.2) | 404, 409 order not `created` |
-| POST | `/api/incidents` | `{"driver_id", "text", "sim_ts"}` | `Incident` (201) + `affected_orders: [{order_id, old_eta, new_eta}]` (rules in §2.4) | 404, 422 (text 1–1000 chars) |
+| POST | `/api/orders/{id}/suggestions` | `{"mode": "ai"\|"rule"}` | `Suggestions` (§2.2) | 404 `order_not_found`, 409 `order_not_open` |
+| POST | `/api/incidents` | `{"driver_id", "text", "sim_ts"}` | `Incident` (201) + `affected_orders: [{order_id, old_eta, new_eta}]` (rules in §2.4) | 404 `driver_not_found`, 422 `invalid_request` (text 1–1000 chars) / `bad_sim_ts` |
 | GET | `/api/incidents` | – | `[Incident]` | |
 | POST | `/api/copilot` | `{"question"}` (1–500 chars) | `CopilotAnswer` (§2.3) | 422 |
 | POST | `/api/admin/reset` | `{"scenario", "seed", "start", "speed", "drivers": [{id, name, lat, lng}]}` | `{"ok": true, "run_id": "…"}` – clears orders, assignments, incidents, events and history; replaces drivers with the given list (all `free`, `controller = 'sim'`, `last_sim_ts` = `start`, `last_seen` null so offline, `last_seq` 0); sets `sim_clock` to `start`. **Every simulator run calls this first**, so old `sim_ts` values never block new points. Order and incident numbers start at 1 again (same run, same IDs); `event_id` keeps counting up, so a page never sees an old event number twice. Open dispatcher pages get a fresh `hello` + `snapshot`; open driver tabs get a fresh `hello` (§4.3). | 422 |
@@ -298,7 +308,13 @@ Candidates are **online, free** drivers only (the 10 nearest by PostGIS KNN). No
    (`ST_DWithin(route, incident.loc, 500)`).
 3. `vehicle_issue`, `customer`, `other`: rule 1 only.
 
-Each affected order gets `delay_min += expected_delay_min`, a new `eta`, and an `order.eta_updated` event.
+Each affected order gets `delay_min += expected_delay_min`, a new `eta` (old `eta` + the delay), and an
+`order.eta_updated` event. The incident, all new ETAs and all events are saved in one transaction.
+
+**Notes from the driver page.** The AI can need many seconds, and the driver's GPS must not wait for it. So the
+server saves the note in `voice_notes` together with its `seq`, sends the ack, and makes the incident in the
+background. Incident and `voice_notes.incident_id` are saved in one transaction, so a note gives exactly one incident.
+Notes without an incident are done after a server restart. `POST /api/incidents` does the same work and waits for it.
 
 ### 2.3 Copilot
 
@@ -501,7 +517,7 @@ A queued `accept` that arrives after `expires_at` is acked `rejected` with `offe
 | `order.picked_up` | `Order` | `driver_id` stays `busy` |
 | `order.delivered` | `Order` (`delivered_sim`, `distance_m`) | `driver_id` → `free` |
 | `order.cancelled` | `Order` | – |
-| `order.eta_updated` | `{order_id, old_eta, new_eta, incident_id}` | – |
+| `order.eta_updated` | `{order_id, old_eta, new_eta, delay_min, incident_id}` | – |
 | `incident.created` | `Incident` | – |
 | `driver.control` | `{driver_id, controller}` | – |
 
@@ -595,7 +611,7 @@ so an ETA matches when the simulated driver really arrives. Nobody hard-codes sp
   "model": "openai/gpt-oss-120b",
   "runs": {
     "rule": { "on_time": 31, "late": 9, "on_time_pct": 77.5, "total_km": 182.4, "avg_late_min": 6.1 },
-    "ai":   { "on_time": …,  "late": …, "on_time_pct": …,    "total_km": …,     "avg_late_min": …, "fallback_decisions": 0 } },
+    "ai":   { "on_time": …,  "late": …, "on_time_pct": …,    "total_km": …,     "avg_late_min": …, "fallback_decisions": 0 } },   // rank-1 choices of the ai run that the rule made, because the AI failed
   "why": "…" }
 
 // scale.json
