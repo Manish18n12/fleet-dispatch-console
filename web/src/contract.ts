@@ -118,6 +118,8 @@ export interface Suggestion {
 export interface Suggestions {
   order_id: string;
   source: "llm" | "rule" | "rule_fallback";
+  /** Which model ranked them; null when the rule did. */
+  model: string | null;
   suggestions: Suggestion[];
 }
 

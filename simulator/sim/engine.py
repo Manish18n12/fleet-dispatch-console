@@ -51,6 +51,7 @@ class Simulation:
         # For the scale test. A tick has 1000 ms. move_ms is this program's own work; tick_ms also holds the
         # waiting for a backend that reads too slowly.
         self.points_sent = 0
+        self.offers_expired = 0
         self.move_ms: deque[float] = deque(maxlen=5000)
         self.tick_ms: deque[float] = deque(maxlen=5000)
 
@@ -211,6 +212,7 @@ class Simulation:
         order_id = msg.get("order_id")
         if driver is not None and driver.offer is not None and driver.offer.order_id == order_id:
             driver.drop_offer()
+        self.offers_expired += msg.get("result") == "expired"
         if state := self._by_id.get(order_id):
             if state.status == "assigned":
                 state.status = "waiting" if msg.get("result") == "expired" else "failed"
@@ -282,6 +284,12 @@ class Simulation:
             # The same offer also arrives on the socket; receive_offer ignores the second copy.
             self._on_offer({"order_id": state.order_id, "driver_id": chosen, "pickup": _latlng(state.pickup),
                             "dropoff": _latlng(state.dropoff)}, now_s)
+            if self.sc.lockstep:
+                # An offer lives 30 real seconds, also while the clock is paused. Waiting for the AI to rank the next
+                # order would let it run out, and only in the AI run. So the driver answers at once in both runs.
+                await self._answer_due_offers(math.inf, self._iso(now_s))
+                if state.status == "waiting":
+                    return  # rejected: try again on the next tick, or this loop could ask the same driver for ever
 
     # --- driver actions ----------------------------------------------------------------------
 
@@ -401,7 +409,7 @@ class Simulation:
             "scenario": self.sc.name, "seed": self.sc.seed, "dispatch": self.sc.dispatch,
             "drivers": len(self.drivers), "ticks": ticks_run, "sim_end": self._iso(max(ticks_run - 1, 0) * self.sc.speed),
             "points_sent": self.points_sent, "move_ms_p95": _p95(self.move_ms), "tick_ms_p95": _p95(self.tick_ms),
-            "orders_total": len(self.orders), "orders_delivered": len(delivered),
+            "offers_expired": self.offers_expired, "orders_total": len(self.orders), "orders_delivered": len(delivered),
             "orders_not_delivered": [{"ref": s.spec.ref, "status": s.status} for s in self.orders if s.status != "delivered"],
             "total_km": round(sum(s.distance_m or 0 for s in delivered) / 1000, 3),
             "delivered": [{"ref": s.spec.ref, "order_id": s.order_id, "driver_id": s.driver_id, "distance_m": s.distance_m}

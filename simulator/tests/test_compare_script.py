@@ -3,7 +3,7 @@ import sys
 from pathlib import Path
 
 sys.path.append(str(Path(__file__).resolve().parents[2] / "scripts"))
-from compare_ai_vs_rule import score  # noqa: E402
+from compare_ai_vs_rule import MODEL, find_problems, score  # noqa: E402
 
 
 def order(number, delivered, deadline="2026-12-23T10:00:00+05:30"):
@@ -13,7 +13,7 @@ def order(number, delivered, deadline="2026-12-23T10:00:00+05:30"):
 
 def test_score_counts_on_time_late_and_undelivered_orders():
     summary = {
-        "sim_end": "2026-12-23T10:30:00+05:30", "total_km": 4.5,
+        "sim_end": "2026-12-23T10:30:00+05:30", "total_km": 4.5, "offers_expired": 0,
         "decisions": [{"ref": "a", "order_id": "O00001", "driver_id": "D0001", "source": "llm", "model": "m"},
                       {"ref": "b", "order_id": "O00002", "driver_id": "D0001", "source": "rule_fallback", "model": None}],
     }
@@ -27,3 +27,14 @@ def test_score_counts_on_time_late_and_undelivered_orders():
     assert (result["avg_late_min"], result["total_late_min"], result["on_time_pct"]) == (20.0, 40.0, 33.3)
     assert result["fallback_decisions"] == 1
     assert [row["ref"] for row in result["orders"]] == ["a", "b", None]
+
+
+def test_a_run_is_only_fair_when_the_right_one_chose_every_driver():
+    def run(source, model, **extra):
+        return {"orders": [{}], "not_delivered": 0, "offers_expired": 0, "decisions": [{"source": source, "model": model}], **extra}
+
+    one = {"orders_total": 1}
+    assert find_problems("rule", run("rule", None), one) == find_problems("ai", run("llm", MODEL), one) == []
+    for bad in (run("rule_fallback", None), run("llm", "gemini"), run("llm", MODEL, offers_expired=1), run("llm", MODEL, not_delivered=1)):
+        assert len(find_problems("ai", bad, one)) == 1
+    assert find_problems("ai", run("llm", MODEL), {"orders_total": 2}) == ["1 of 2 orders exist"]

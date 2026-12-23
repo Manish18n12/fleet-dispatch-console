@@ -80,7 +80,7 @@ export function OrderRow({ row: { order, fact }, group, selected, incidentId, on
       <span>{order.driver_id}</span>
       <span className="order-fact">{fact}</span>
       <span className="order-place">
-        {incidentId && `Delayed by ${incidentId} · `}
+        {incidentId && order.delay_min > 0 && `Delayed by ${incidentId} · `}
         {order.dropoff_label}
       </span>
     </button>

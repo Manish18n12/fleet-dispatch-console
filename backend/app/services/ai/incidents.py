@@ -36,14 +36,14 @@ INCIDENT_SCHEMA: dict[str, Any] = {
     "additionalProperties": False,
 }
 
-# Rule 1: the reporting driver's own order. Rule 2: for road incidents, also orders whose route passes close by.
+# Rule 1: the order the reporting driver had. Rule 2: for road incidents that are not over yet, also orders whose route passes close by.
 # Only the road still ahead counts: a driver who has left the place behind is not held up by it.
 # Ordered by driver, because the caller must lock drivers lowest ID first (CONTRACTS.md section 0).
 AFFECTED_SQL = """
 SELECT o.id AS order_id, o.driver_id
   FROM orders o JOIN drivers d ON d.id = o.driver_id
  WHERE o.status IN ('assigned', 'picked_up')
-   AND (o.driver_id = $1
+   AND ((o.driver_id = $1 AND o.id = $5)
         OR ($2 AND ST_DWithin(
               ST_LineSubstring(d.route::geometry, ST_LineLocatePoint(d.route::geometry, d.last_loc::geometry), 1)::geography,
               ST_SetSRID(ST_MakePoint($4, $3), 4326)::geography, 500)))
@@ -114,8 +114,8 @@ def _only_if_said(place: str | None, note: str) -> str | None:
 
 
 async def find_affected_orders(
-    conn: asyncpg.Connection, driver_id: str, incident_type: IncidentType, lat: float, lng: float
+    conn: asyncpg.Connection, driver_id: str, order_id: str | None, blocks_road: bool, lat: float, lng: float
 ) -> list[AffectedOrder]:
     """Reads only. Takes a connection so it can run inside the transaction that writes the new ETAs."""
-    rows = await conn.fetch(AFFECTED_SQL, driver_id, incident_type in ROAD_INCIDENTS, lat, lng)
+    rows = await conn.fetch(AFFECTED_SQL, driver_id, blocks_road, lat, lng, order_id)
     return [AffectedOrder(row["order_id"], row["driver_id"]) for row in rows]

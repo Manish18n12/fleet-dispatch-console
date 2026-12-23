@@ -59,6 +59,7 @@ const incident = (more: Partial<Incident> = {}): Incident => ({
 const ranked = (source: Suggestions["source"], slack = 22): Suggestions => ({
   order_id: "O00001",
   source,
+  model: source === "llm" ? "openai/gpt-oss-120b" : null,
   suggestions: [
     {
       rank: 1, driver_id: "D0002", eta_to_pickup_min: 6.5, distance_to_pickup_m: 2100,

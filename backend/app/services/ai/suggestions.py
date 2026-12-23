@@ -20,6 +20,7 @@ log = logging.getLogger(__name__)
 
 CANDIDATE_COUNT = 10
 TOP = 3
+MAX_REASON_CHARS = 140
 
 ORDER_SQL = """
 SELECT o.status, o.zone_id, o.deadline, c.sim_now,
@@ -116,7 +117,7 @@ class _RankedDriver(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
 
     driver_id: str
-    reason: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=140)]
+    reason: Annotated[str, StringConstraints(strip_whitespace=True)]
 
 
 class _Ranking(BaseModel):
@@ -143,8 +144,11 @@ async def suggest_drivers(
         log.warning("Suggestions for %s use the rule fallback: %s", order_id, type(exc).__name__)
         return _by_rule(order_id, candidates, "rule_fallback")
     by_id = {c.driver_id: c for c in candidates}
-    ranked = [(by_id[r.driver_id], r.reason) for r in ranking.ranking]
-    return _suggestions(order_id, "llm", [(c, _true_reason(c, reason, candidates)) for c, reason in ranked], model)
+    ranked = [(by_id[r.driver_id], _true_reason(by_id[r.driver_id], r.reason, candidates)) for r in ranking.ranking]
+    # The AI may name fewer than 3; the nearest of the others fill the list, and its own choice stays on top.
+    chosen = {r.driver_id for r in ranking.ranking}
+    ranked += [(c, _rule_reason(c)) for c in candidates if c.driver_id not in chosen]
+    return _suggestions(order_id, "llm", ranked[:TOP], model)
 
 
 async def _open_order(conn: asyncpg.Connection, order_id: str) -> asyncpg.Record:
@@ -206,14 +210,11 @@ async def _rank_with_llm(
 
 
 def check_ranking(text: str, candidate_ids: set[str]) -> _Ranking:
-    """Raises ValueError unless every driver is a candidate, named once, with a short clean reason."""
+    """Raises ValueError unless every driver is a candidate, named once. A bad reason does not cost the ranking."""
     ranking = _Ranking.model_validate_json(text)  # its ValidationError is a ValueError
     ids = [item.driver_id for item in ranking.ranking]
     if len(set(ids)) != len(ids) or not set(ids) <= candidate_ids:
         raise ValueError("the ranking has a repeated or unknown driver")
-    for item in ranking.ranking:
-        if not normalise_ids(item.reason)[1] <= candidate_ids:
-            raise ValueError("a reason names an unknown driver or order")
     return ranking
 
 
@@ -238,7 +239,8 @@ def _by_rule(order_id: str, candidates: list[Candidate], source: Literal["rule",
 
 def _true_reason(candidate: Candidate, reason: str, candidates: list[Candidate]) -> str:
     """The AI's order counts, but words that do not fit the numbers are replaced by the plain facts."""
-    if is_true(reason, candidate, [c for c in candidates if c is not candidate]):
+    known_ids = normalise_ids(reason)[1] <= {c.driver_id for c in candidates}
+    if 1 <= len(reason) <= MAX_REASON_CHARS and known_ids and is_true(reason, candidate, [c for c in candidates if c is not candidate]):
         return reason
     log.warning("An AI reason for %s did not fit the data and was replaced", candidate.driver_id)
     return _rule_reason(candidate)

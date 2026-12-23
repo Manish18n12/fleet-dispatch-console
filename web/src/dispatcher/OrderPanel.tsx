@@ -159,7 +159,7 @@ function Facts({ order, drivers, simNow, incidentId, onOpenDriver, onOpenInciden
       <Fact label="Deliver by">{formatSimClock(Date.parse(order.deadline))}</Fact>
       <Fact label="Expected">{order.eta ? formatSimClock(Date.parse(order.eta)) : "–"}</Fact>
       {order.delay_min > 0 && <Fact label="Delay">{`${Math.round(order.delay_min)} min`}</Fact>}
-      {incidentId && (
+      {incidentId && order.delay_min > 0 && (
         <Fact label="Incident">
           <button type="button" className="link-btn" onClick={() => onOpenIncident(incidentId)}>
             {incidentId}

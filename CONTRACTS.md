@@ -157,7 +157,8 @@ CREATE TABLE voice_notes (
   text        text NOT NULL,
   loc         geography(Point, 4326) NOT NULL,             -- where the driver was when the note was saved
   sim_ts      timestamptz NOT NULL,
-  incident_id text REFERENCES incidents(id)
+  incident_id text REFERENCES incidents(id),
+  order_id    text REFERENCES orders(id)                   -- the order the driver had then
 );
 
 -- Every order/incident event, for live push and for replay after a dispatcher reconnects.
@@ -307,8 +308,8 @@ Candidates are **online, free** drivers only (the 10 nearest by PostGIS KNN). No
 
 ### 2.4 Which orders an incident affects
 
-1. Always: the reporting driver's own active order (`assigned` or `picked_up`).
-2. Only for `traffic`, `accident`, `road_closed`, `weather`: also every other active order whose
+1. Always: the order the driver had when they reported it, if it is still open and still theirs.
+2. Only for `traffic`, `accident`, `road_closed`, `weather`, and only while `sim_ts + expected_delay_min` is not over: also every other active order whose
    driver's **remaining route** (`drivers.route`) passes within 500 m of the incident
    (`ST_DWithin` on the part of the route from the driver's position to its end: a driver who has already passed the place
    is not delayed).
@@ -334,7 +335,7 @@ Notes without an incident are done after a server restart. `POST /api/incidents`
 
 **Guardrail:** every ID matching the §0 regexes in `answer` must appear somewhere in this turn's tool
 results. Every other number must be part of a known ID or a value from the tool results (counts of returned rows
-included), and an answer about drivers or orders needs a tool that returned data about them. If not, retry once with a note to the LLM; if it fails again, return `source: "rejected"` and
+included), and an answer about drivers or orders needs a tool that returned data about them. "Nobody will be late" and "D0007 is free" are compared with what the tools said. If not, retry once with a note to the LLM; if it fails again, return `source: "rejected"` and
 `answer: "I couldn't answer that from live data."`. The LLM never gets raw user text other than the question.
 
 Copilot tools (inputs are validated; outputs are plain JSON from SQL):
@@ -343,7 +344,7 @@ Copilot tools (inputs are validated; outputs are plain JSON from SQL):
 |---|---|---|
 | `zone_summary` | `zone_id?` | same as `/api/zones/summary` |
 | `drivers_in_zone` | `zone_id`, `status?` (`free`, `offered`, `busy`, `offline`) | `{total, shown, drivers: [{id, name, status, online, zone_id, current_order_id}]}` |
-| `orders_at_risk` | `zone_id?` (the zone the order is delivered to) | `{total, shown, orders: [{order_id, driver_id, zone_id, eta, deadline, late_by_min}]}` |
+| `orders_at_risk` | `zone_id?` (the order is delivered there, or its driver is there now) | `{zone_id, total, shown, orders: [{order_id, driver_id, zone_id, driver_zone_id, eta, deadline, late_by_min}]}` |
 | `driver_details` | `driver_id` | `Driver` + `current_order` + `last_incidents` (3, without the text people wrote) |
 | `order_details` | `order_id` | `Order` |
 | `list_zones` | – | `[{id, name}]` (lets the LLM map "North Zone" → `Z-NORTH`) |
@@ -358,7 +359,7 @@ Lists hold at most 25 rows (`shown`) and always give the real `total`, because o
 // Voice note → incident
 { "type": "traffic", "location_text": "near Anna Salai flyover" | null, "expected_delay_min": 15 }
 // Suggestion ranking
-{ "ranking": [ {"driver_id": "D0007", "reason": "≤ 140 chars"} ] }   // 1–3 items, IDs from the candidate list only
+{ "ranking": [ {"driver_id": "D0007", "reason": "≤ 140 chars"} ] }   // 1–3 items, IDs from the candidate list only; a bad reason is replaced (§2.2), missing places are filled by the rule
 ```
 
 Anything else → rule fallback, labelled. All LLM calls use temperature 0 and are cached by a hash of
@@ -581,6 +582,8 @@ Both runs use exactly the same rules; only `dispatch` differs:
 
 - The AI run uses one model only (`LLM_PROVIDERS=groq`) and waits for the free quota instead of giving up
   (`LLM_MAX_WAIT_S`, `LLM_TOTAL_TIMEOUT_S`), so Gemini or the rule does not quietly answer for it.
+- A driver accepts in the same moment the order is assigned, in both runs. An offer lives 30 **real** seconds, so it could
+  run out while the paused simulator waits for the AI to rank the next order. `offers_expired` must be 0.
 - On time: `delivered_sim <= deadline`. `avg_late_min`: mean of (delivered - deadline) over the **late** orders only;
   `total_late_min` is their sum. An order not delivered when the run ends counts as late until the end of the run.
 
@@ -622,7 +625,8 @@ so an ETA matches when the simulated driver really arrives. Nobody hard-codes sp
   "model": "openai/gpt-oss-120b",
   "runs": {
     "rule": { "on_time": 31, "late": 9, "on_time_pct": 77.5, "total_km": 182.4, "avg_late_min": 6.1,
-              "total_late_min": 54.9, "not_delivered": 0, "decisions": [ {"ref", "order_id", "driver_id", "source", "model"} ],
+              "run_at": "…", "problems": [],        // anything here means: not a fair run
+              "total_late_min": 54.9, "offers_expired": 0, "not_delivered": 0, "decisions": [ {"ref", "order_id", "driver_id", "source", "model"} ],
               "orders": [ {"ref", "order_id", "driver_id", "late_min", "km", "delivered"} ] },
     "ai":   { "on_time": …,  "late": …, "on_time_pct": …,    "total_km": …,     "avg_late_min": …, "fallback_decisions": 0 } },   // rank-1 choices of the ai run that the rule made, because the AI failed
   "why": "…" }

@@ -21,10 +21,10 @@ SELECT *, count(*) OVER () AS total FROM ({DRIVERS_SQL}) AS driver
 """
 
 ORDERS_AT_RISK_SQL = f"""
-SELECT o.id, o.driver_id, o.zone_id, o.eta, o.deadline, count(*) OVER () AS total,
+SELECT o.id, o.driver_id, o.zone_id, d.zone_id AS driver_zone_id, o.eta, o.deadline, count(*) OVER () AS total,
        round(extract(epoch FROM GREATEST(o.eta, c.sim_now) - o.deadline) / 60, 1)::float8 AS late_by_min
-  FROM orders o, sim_clock c
- WHERE c.id = 1 AND {AT_RISK_SQL} AND ($1::text IS NULL OR o.zone_id = $1)
+  FROM sim_clock c, orders o LEFT JOIN ({DRIVERS_SQL}) AS d ON d.id = o.driver_id
+ WHERE c.id = 1 AND {AT_RISK_SQL} AND ($1::text IS NULL OR $1 IN (o.zone_id, d.zone_id))
  ORDER BY late_by_min DESC, o.id LIMIT $2
 """
 
@@ -84,11 +84,12 @@ async def _orders_at_risk(conn: asyncpg.Connection, args: ZoneArgs) -> dict[str,
     orders = [
         {
             "order_id": row["id"], "driver_id": row["driver_id"], "zone_id": row["zone_id"],
+            "driver_zone_id": row["driver_zone_id"],
             "eta": iso(row["eta"]), "deadline": iso(row["deadline"]), "late_by_min": row["late_by_min"],
         }
         for row in rows
     ]
-    return _page("orders", rows, orders)
+    return {"zone_id": args.zone_id} | _page("orders", rows, orders)
 
 
 async def _driver_details(conn: asyncpg.Connection, args: DriverArgs) -> dict[str, Any]:
@@ -155,8 +156,8 @@ TOOLS: dict[str, Tool] = {
         DriversInZoneArgs, _drivers_in_zone,
     ),
     "orders_at_risk": Tool(
-        "Open orders that will miss their deadline, with driver and minutes late. zone_id is the zone the"
-        " order is delivered to; leave it out for all zones.",
+        "Open orders that will miss their deadline, with driver and minutes late. With zone_id: orders that are"
+        " delivered to that zone (zone_id) or whose driver is in it now (driver_zone_id). Leave it out for all zones.",
         {"zone_id": ZONE_PARAM}, ZoneArgs, _orders_at_risk,
     ),
     "driver_details": Tool(

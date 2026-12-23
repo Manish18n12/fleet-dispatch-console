@@ -173,8 +173,8 @@ def test_tool_schemas_list_required_arguments():
 @pytest.mark.parametrize(
     ("question", "expected"),
     [
-        (QUESTION, "Open orders for North Zone that will miss their deadline: D0003 (O00001, 12 min late)."),
-        ("anyone late in the south?", "No open order for South Zone is expected to miss its deadline."),
+        (QUESTION, "Open orders with a driver in North Zone or going there that will miss their deadline: D0003 (O00001, 12 min late)."),
+        ("anyone late in the south?", "No open order with a driver in South Zone or going there is expected to miss its deadline."),
         ("Which busy drivers are in north?", "Drivers busy in North Zone: D0003."),
         ("where is driver 3?", "D0003 is busy, in North Zone. O00001 is assigned with D0003"),
         ("status of O00001", "O00001 is assigned with D0003, ETA 09:42, deadline 09:30. It will miss its deadline."),

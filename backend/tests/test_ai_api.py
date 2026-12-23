@@ -79,8 +79,9 @@ async def drive(api: Api, roads: Roads, driver_id: str, start: dict[str, float],
 
 async def save_note(api: Api, driver_id: str = "D0001", text: str = JAM_TEXT, place: dict[str, float] = PICKUP) -> int:
     return await api.db.fetchval(
-        "INSERT INTO voice_notes (driver_id, text, loc, sim_ts)"
-        " VALUES ($1, $2, ST_SetSRID(ST_MakePoint($4, $3), 4326)::geography, $5) RETURNING id",
+        "INSERT INTO voice_notes (driver_id, text, loc, sim_ts, order_id)"
+        " VALUES ($1, $2, ST_SetSRID(ST_MakePoint($4, $3), 4326)::geography, $5,"
+        "  (SELECT id FROM orders WHERE driver_id = $1 AND status IN ('assigned', 'picked_up'))) RETURNING id",
         driver_id, text, place["lat"], place["lng"], SIM_START,
     )
 
@@ -108,11 +109,11 @@ async def test_suggestions_promise_the_eta_that_assign_then_sets(api: Api, fake:
     rule = (await api.post(f"/{order_id}/suggestions", {"mode": "rule"})).json()
     assert (rule["source"], rule["model"], len(rule["suggestions"])) == ("rule", None, 3)
     third = rule["suggestions"][2]["driver_id"]
-    fake.script(json_reply({"ranking": [{"driver_id": third, "reason": "Most slack."}]}))
+    fake.script(json_reply({"ranking": [{"driver_id": third, "reason": "Still on time."}]}))
     answer = (await api.post(f"/{order_id}/suggestions", {"mode": "ai"})).json()
-    [best] = answer.pop("suggestions")
+    best = answer.pop("suggestions")[0]
     assert answer == {"order_id": order_id, "source": "llm", "model": "openai/gpt-oss-120b"}
-    assert (best["rank"], best["driver_id"], best["reason"]) == (1, third, "Most slack.")
+    assert (best["rank"], best["driver_id"], best["reason"]) == (1, third, "Still on time.")
     order = (await api.assign(order_id, third)).json()["order"]
     slack = datetime.fromisoformat(order["deadline"]) - datetime.fromisoformat(order["eta"])
     assert slack.total_seconds() / 60 == pytest.approx(best["deadline_slack_min"], abs=0.051)
@@ -274,6 +275,42 @@ async def test_waiting_notes_become_incidents_oldest_first(api: Api, no_key: Non
     assert [tuple(row) for row in links] == [(first, "I00001"), (second, "I00002")]
     await finish_waiting_notes(api.db, app.state.llm, reported.append)
     assert len(reported) == 2
+
+
+@pytest.mark.parametrize(("kind", "blocks_road"), [
+    ("traffic", True), ("accident", True), ("road_closed", True), ("weather", True),
+    ("vehicle_issue", False), ("customer", False), ("other", False),
+])
+async def test_only_a_road_incident_delays_others(
+    api: Api, roads: Roads, fake: FakeLLM, kind: str, blocks_road: bool
+) -> None:
+    await put(api, "D0001", PICKUP)
+    passing = await drive(api, roads, "D0002", FAR, PICKUP)
+    fake.script(json_reply(JAM | {"type": kind}))
+    assert (await report(api)).json()["affected_order_ids"] == ([passing] if blocks_road else [])
+
+
+async def test_a_note_read_late_does_not_delay_the_next_order(api: Api, no_key: None) -> None:
+    """The driver reports a problem on one order, delivers it, and has the next one before the AI has read the note."""
+    first = await api.order_in("picked_up")
+    await save_note(api, text="Puncture, 20 minutes")
+    await api.db.execute("UPDATE orders SET status = 'delivered' WHERE id = $1", first)
+    await api.db.execute("UPDATE drivers SET status = 'free' WHERE id = 'D0001'")
+    second = await api.order_in("assigned")
+    before = await eta(api, second)
+    reported: list[incidents.Reported] = []
+    await finish_waiting_notes(api.db, app.state.llm, reported.append)
+    assert reported[0].incident["affected_order_ids"] == [] and await eta(api, second) == before
+
+
+async def test_a_jam_that_is_over_delays_nobody_who_passes_now(api: Api, roads: Roads, no_key: None) -> None:
+    """The note waited on an offline phone for longer than the jam lasted."""
+    await drive(api, roads, "D0002", FAR, PICKUP)
+    await save_note(api)
+    await api.db.execute("UPDATE sim_clock SET sim_now = $1", SIM_START + timedelta(minutes=20))
+    reported: list[incidents.Reported] = []
+    await finish_waiting_notes(api.db, app.state.llm, reported.append)
+    assert reported[0].incident["affected_order_ids"] == []
 
 
 async def test_two_workers_make_one_incident_from_one_note(api: Api, no_key: None) -> None:

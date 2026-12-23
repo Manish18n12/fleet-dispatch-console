@@ -1,5 +1,6 @@
 """Order flow, distance_m, lockstep and pausing, all against the dry-run stand-in backend."""
 import asyncio
+import dataclasses
 import io
 
 import pytest
@@ -197,3 +198,13 @@ def test_the_summary_counts_the_points_that_were_sent(net):
     sim, out = new_sim(net, scenario)
     summary = asyncio.run(sim.run())
     assert summary["points_sent"] == sum(len(batch["points"]) for batch in gps_batches(lines(out))) > 0
+
+
+def test_in_lockstep_an_offer_is_accepted_before_the_next_order_is_ranked(net):
+    """Ranking can take minutes when the AI quota is used up, and an offer lives only 30 real seconds."""
+    scenario, _ = two_node_scenario(net)
+    first = scenario.orders[0]
+    scenario = dataclasses.replace(scenario, orders=[first, dataclasses.replace(first, ref="t-02")])
+    steps = [m["path"].rsplit("/", 1)[1] for m in run_dry(net, scenario) if m["channel"] == "rest"]
+    steps = [step for step in steps if step in ("suggestions", "assign", "accept")]
+    assert steps == ["suggestions", "assign", "accept"] * 2

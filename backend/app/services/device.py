@@ -19,7 +19,12 @@ from app.services.views import read_driver, read_order
 SET_ROUTE = "UPDATE drivers SET route = ST_SetSRID(ST_GeomFromGeoJSON($2), 4326)::geography WHERE id = $1"
 
 # Only saved here: the AI may need many seconds, and this driver's next message must not wait for it.
-SAVE_NOTE = "INSERT INTO voice_notes (driver_id, text, loc, sim_ts) SELECT id, $2, last_loc, $3 FROM drivers WHERE id = $1"
+# The order is saved too: when the AI has read the note, the driver may have delivered it and accepted another one.
+SAVE_NOTE = """
+INSERT INTO voice_notes (driver_id, text, loc, sim_ts, order_id)
+SELECT d.id, $2, d.last_loc, $3, (SELECT o.id FROM orders o WHERE o.driver_id = d.id AND o.status IN ('assigned', 'picked_up'))
+  FROM drivers d WHERE d.id = $1
+"""
 
 
 @dataclass(frozen=True)

@@ -72,6 +72,7 @@ async def test_only_online_free_drivers_and_at_most_ten(pool, fake, fleet, reply
     assert (result.source, result.model) == ("llm", "openai/gpt-oss-120b")
     assert [(s.rank, s.driver_id, s.reason) for s in result.suggestions] == [
         (1, "D0013", "Good slack."), (2, "D0004", "Nearest."),
+        (3, "D0005", result.suggestions[2].reason),  # the AI named two; the nearest other driver fills the list
     ]
 
 
@@ -107,9 +108,6 @@ async def test_features_count_waiting_orders_and_active_incidents(pool, fake, fl
     [
         ranking(("D0050", "Not a candidate.")),
         ranking(("D0001", "a"), ("D0001", "b")),
-        ranking(("D0001", "x" * 141)),
-        ranking(("D0001", "  ")),
-        ranking(("D0001", "Better than D0044.")),
         ranking(("D0001", "a"), ("D0002", "b"), ("D0003", "c"), ("D0004", "d")),
         {"ranking": []},
         {"ranking": [{"driver_id": "D0001"}]},
@@ -183,9 +181,10 @@ def test_reason_may_name_another_candidate():
 
 
 @pytest.mark.asyncio
-async def test_a_false_reason_is_replaced_but_the_ai_rank_stays(pool, fake, fleet, reply_with):
+@pytest.mark.parametrize("bad", ["Shortest distance to the pickup.", "x" * 141, "  ", "Better than D0044."])
+async def test_a_bad_reason_is_replaced_but_the_ai_rank_stays(pool, fake, fleet, reply_with, bad):
     await line_up(fleet, 3)
-    fake.script(reply_with["json"](ranking(("D0003", "Shortest distance to the pickup."), ("D0001", "Closest."))))
+    fake.script(reply_with["json"](ranking(("D0003", bad), ("D0001", "Closest."))))
     result = await suggest_drivers(pool, fake.client(), straight_road, await fleet.order(), "ai")
-    assert (result.source, [s.driver_id for s in result.suggestions]) == ("llm", ["D0003", "D0001"])
+    assert (result.source, [s.driver_id for s in result.suggestions]) == ("llm", ["D0003", "D0001", "D0002"])
     assert "by road to the pickup" in result.suggestions[0].reason and result.suggestions[1].reason == "Closest."

@@ -11,7 +11,7 @@ import asyncpg
 
 from app.errors import Refused
 from app.services.ai.client import LLMClient
-from app.services.ai.incidents import AffectedOrder, ExtractedIncident, extract_incident, find_affected_orders
+from app.services.ai.incidents import ROAD_INCIDENTS, AffectedOrder, ExtractedIncident, extract_incident, find_affected_orders
 from app.services.assignment import lock_driver
 from app.services.clock import read_run_id
 from app.services.events import record_event
@@ -35,6 +35,20 @@ UPDATE orders o SET delay_min = o.delay_min + $2, eta = o.eta + $3::interval
  WHERE o.id = before.id
 RETURNING o.id AS order_id, before.eta AS old_eta, o.eta AS new_eta, o.delay_min
 """
+
+
+DRIVER_PLACE = """
+SELECT d.last_loc AS loc,
+       (SELECT o.id FROM orders o WHERE o.driver_id = d.id AND o.status IN ('assigned', 'picked_up')) AS order_id
+  FROM drivers d WHERE d.id = $1
+"""
+
+
+@dataclass(frozen=True)
+class Place:
+    lat: float
+    lng: float
+    order_id: str | None
 
 
 @dataclass(frozen=True)
@@ -79,7 +93,8 @@ async def report_incident(
             place = await _place_of(conn, note, run_id)
             if place is None:
                 return None
-            affected = await find_affected_orders(conn, driver_id, found.type, *place)
+            blocks_road = found.type in ROAD_INCIDENTS and not await _is_over(conn, sim_ts, found.expected_delay_min)
+            affected = await find_affected_orders(conn, driver_id, place.order_id, blocks_road, place.lat, place.lng)
             drivers = {order.driver_id for order in affected}
             if drivers <= to_lock:
                 return await _save(conn, note, found, place, affected)
@@ -101,28 +116,33 @@ async def finish_waiting_notes(pool: asyncpg.Pool, llm: LLMClient, on_reported: 
             log.exception("Voice note %s has no incident yet; trying again later", note["id"])
 
 
-async def _place_of(conn: asyncpg.Connection, note: Note, run_id: UUID) -> tuple[float, float] | None:
-    """Where it happened. Needs the driver's lock: with it, two workers can't both see the note as not done."""
+async def _is_over(conn: asyncpg.Connection, sim_ts: datetime, delay_min: float) -> bool:
+    """A note from an offline phone can arrive when the jam has gone. It must not delay drivers who pass there now."""
+    return await conn.fetchval("SELECT sim_now >= $1 FROM sim_clock WHERE id = 1", sim_ts + timedelta(minutes=delay_min))
+
+
+async def _place_of(conn: asyncpg.Connection, note: Note, run_id: UUID) -> Place | None:
+    """Where it happened, and the order the driver had. Needs the driver's lock: with it, two workers can't both see the note as not done."""
     if await read_run_id(conn) != run_id:  # a reset came while the AI was reading
         if note.id is not None:
             return None  # the reset deleted the note too
         raise Refused(422, "bad_sim_ts", "A new run has started, and this note belongs to the one before it.")
     if note.id is None:
-        sql, key = "SELECT last_loc AS loc FROM drivers WHERE id = $1", note.driver_id
+        sql, key = DRIVER_PLACE, note.driver_id
     else:
-        sql, key = "SELECT loc FROM voice_notes WHERE id = $1 AND incident_id IS NULL", note.id
-    row = await conn.fetchrow(f"SELECT ST_Y(loc::geometry) AS lat, ST_X(loc::geometry) AS lng FROM ({sql}) AS place", key)
-    return row and (row["lat"], row["lng"])
+        sql, key = "SELECT loc, order_id FROM voice_notes WHERE id = $1 AND incident_id IS NULL", note.id
+    row = await conn.fetchrow(f"SELECT ST_Y(loc::geometry) AS lat, ST_X(loc::geometry) AS lng, order_id FROM ({sql}) AS place", key)
+    return Place(**row) if row else None
 
 
 async def _save(
-    conn: asyncpg.Connection, note: Note, found: ExtractedIncident, place: tuple[float, float], affected: list[AffectedOrder]
+    conn: asyncpg.Connection, note: Note, found: ExtractedIncident, place: Place, affected: list[AffectedOrder]
 ) -> Reported:
     order_ids = sorted(order.order_id for order in affected)
     delay = found.expected_delay_min
     row = await conn.fetchrow(
         INSERT_INCIDENT, note.driver_id, found.type, found.location_text, delay, found.source, note.text, note.sim_ts,
-        *place, order_ids,
+        place.lat, place.lng, order_ids,
     )
     if note.id is not None:
         await conn.execute("UPDATE voice_notes SET incident_id = $2 WHERE id = $1", note.id, row["id"])

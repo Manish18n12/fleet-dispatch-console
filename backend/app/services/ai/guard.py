@@ -75,6 +75,11 @@ TOPIC_WORDS = {
     "order": re.compile(r"\borders?\b", re.IGNORECASE),
     "late": re.compile(r"\b(?:late|later|delayed|on time|in time|deadlines?|eta|miss|missed|at risk)\b", re.IGNORECASE),
 }
+# "Nobody will be late", "no orders in North Zone are at risk", "all orders are on time".
+NOBODY_LATE = re.compile(
+    r"\b(?:no|none|nobody|no one|0 (?:orders?|drivers?)|not any|isn't any|aren't any)\b.*\b(?:late|miss|delayed|at risk)\b"
+    r"|\b(?:all|every|everyone|everything|each)\b.*\b(?:on time|in time)\b", re.IGNORECASE)
+IS_STATE = re.compile(r"\b(D\d{4,5})(?: \([^)]*\))? is (?:currently |now |still )?(free|busy|offered|offline)\b", re.IGNORECASE)
 # All that can be said when a lookup found nothing, or when only the list of zones was read.
 NOT_FOUND_WORDS = set("""that this the driver order was is not found i could couldn't cannot can't find it no such
  exists exist does doesn't in live data sorry there with id""".split())
@@ -100,7 +105,12 @@ def check_answer(answer: str, facts: Facts) -> CheckedAnswer:
     unknown = (found | set(INCIDENT_ID.findall(text))) - facts.ids
     unknown |= zone_ids - facts.zones.keys()
     problems = sorted(unknown) + _wrong_names(text, facts.names)
-    for sentence in SENTENCE_END.split(text):
+    problems += [f"{m[1]} is not {m[2].lower()}" for m in IS_STATE.finditer(text) if facts.states.get(m[1], m[2].lower()) != m[2].lower()]
+    without_roads = text
+    for place in sorted(facts.places, key=len, reverse=True):  # "100 Feet Road" is neither a number nor a person
+        without_roads = without_roads.replace(place, "")
+    for sentence in SENTENCE_END.split(without_roads):
+        problems += _false_all_clear(sentence, facts)
         problems += _unknown_numbers(sentence, facts) + _unknown_people(sentence, facts) + _no_data(sentence, facts)
     zones = zone_ids | {zone_id for zone_id, name in facts.zones.items() if name.lower() in text.lower()}
     return CheckedAnswer(
@@ -149,6 +159,16 @@ def _unknown_people(sentence: str, facts: Facts) -> list[str]:
             if not starts or is_subject:
                 unknown.append(word)
     return unknown
+
+
+def _false_all_clear(sentence: str, facts: Facts) -> list[str]:
+    """ "Nobody will be late" has no ID and no number to check, so compare it with what the tools said."""
+    if ANY_ID.search(sentence) or not NOBODY_LATE.search(sentence):
+        return []
+    named = {i for i, name in facts.zones.items() if i in sentence or name.lower() in sentence.lower()}
+    if (named or facts.zones.keys()) & facts.late_zones:
+        return ["there are late orders"]
+    return ["late orders of that zone were not read"] if named - facts.late_checked else []
 
 
 def _no_data(sentence: str, facts: Facts) -> list[str]:

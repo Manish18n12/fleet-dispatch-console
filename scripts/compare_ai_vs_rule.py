@@ -34,7 +34,7 @@ def main() -> int:
         save({**read_result(), "why": args.why})
         return 0
 
-    result = read_result()
+    result = read_result() if args.only else {}  # numbers of different runs must not stand side by side unnoticed
     modes = [args.only] if args.only else ["rule", "ai"]
     compose(["up", "-d", "--wait", "backend"], AI_RUN_ENV)
     try:
@@ -48,10 +48,11 @@ def main() -> int:
         compose(["up", "-d", "--wait", "backend"], {})
         compose(["restart", "simulator"], {})  # back to the normal shift
     print_table(result)
-    others = {d["model"] for d in result["runs"].get("ai", {}).get("decisions", []) if d["model"] not in (None, MODEL)}
-    if others:
-        print(f"NOT A VALID AI RUN: some drivers were ranked by {others}", file=sys.stderr)
-    return 1 if others else 0
+    problems = [f"{mode}: {p}" for mode, run in result.get("runs", {}).items() for p in run["problems"]]
+    problems += [f"{mode}: no run" for mode in modes if mode not in result.get("runs", {})]
+    for problem in problems:
+        print(f"NOT A FAIR COMPARISON: {problem}", file=sys.stderr)
+    return 1 if problems else 0
 
 
 def compose(arguments: list[str], extra_env: dict[str, str], capture: bool = False) -> str:
@@ -78,7 +79,21 @@ def run_scenario(mode: str) -> dict:
     summary = json.loads(output)
     with urllib.request.urlopen(f"{BACKEND_URL}/api/orders", timeout=30) as response:
         orders = json.load(response)
-    return score(summary, orders)
+    run = score(summary, orders)
+    return {"run_at": now(), "problems": find_problems(mode, run, summary), **run}
+
+
+def find_problems(mode: str, run: dict, summary: dict) -> list[str]:
+    """What would make this run unfair. An empty list means the numbers can be used."""
+    wanted = {"rule": ("rule", None), "ai": ("llm", MODEL)}[mode]
+    others = sum((d["source"], d["model"]) != wanted for d in run["decisions"])
+    checks = [
+        (len(run["orders"]) != summary["orders_total"], f"{len(run['orders'])} of {summary['orders_total']} orders exist"),
+        (run["not_delivered"], f"{run['not_delivered']} orders were not delivered, so their km are missing"),
+        (run["offers_expired"], f"{run['offers_expired']} offers ran out while the simulator waited"),
+        (others, f"{others} drivers were not chosen by {wanted[1] or 'the rule'}"),
+    ]
+    return [text for failed, text in checks if failed]
 
 
 def score(summary: dict, orders: list[dict]) -> dict:
@@ -96,6 +111,7 @@ def score(summary: dict, orders: list[dict]) -> dict:
         "avg_late_min": round(sum(late) / len(late), 1) if late else 0,
         "total_late_min": round(sum(late), 1),
         "not_delivered": sum(not row["delivered"] for row in rows),
+        "offers_expired": summary["offers_expired"],
         "fallback_decisions": sum(d["source"] == "rule_fallback" for d in summary["decisions"]),
         "decisions": summary["decisions"],
         "orders": rows,
@@ -117,13 +133,17 @@ def order_row(order: dict, run_end: datetime) -> dict:
 def with_run(result: dict, mode: str, run: dict) -> dict:
     scenario = json.loads((ROOT / "simulator" / "scenarios" / f"{SCENARIO}.json").read_text(encoding="utf-8"))
     return {
-        "run_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "run_at": now(),
         "scenario": SCENARIO, "seed": scenario["seed"],
         "drivers": scenario["drivers"]["count"], "orders": len(scenario["orders"]),
         "model": MODEL,
         "runs": {**result.get("runs", {}), mode: run},
         "why": None,  # an old explanation does not belong to new numbers
     }
+
+
+def now() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
 
 def read_result() -> dict:

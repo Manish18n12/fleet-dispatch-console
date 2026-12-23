@@ -66,8 +66,8 @@ async def _about_zone(turn: Turn, question: str, zone_id: str | None) -> str:
 
 async def _late_sentence(turn: Turn, zone_id: str | None) -> str:
     found = await _run(turn, "orders_at_risk", zone_id=zone_id)
-    # The zone is where the order goes, which can differ from where the driver is now, so say so.
-    place = f" for {turn.facts.zones[zone_id]}" if zone_id else ""
+    # An order counts when it goes to the zone or its driver is there now, so say so.
+    place = f" with a driver in {turn.facts.zones[zone_id]} or going there" if zone_id else ""
     if not found["orders"]:
         return f"No open order{place} is expected to miss its deadline."
     items = [
