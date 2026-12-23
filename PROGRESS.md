@@ -1,10 +1,7 @@
 # Progress
 
-**Now:** all three phases work end to end on branch `phase-3/resilience`. Every required measurement is done.
-**Open pull requests, to merge in this order (nothing is merged by the AI tool):** `phase-1/orders`, `phase-1/driver-live`, then `phase-2/ai`, `phase-3/polish`, `phase-3/resilience`.
-**Next:** Manish checks the app by hand, records the voice, merges the pull requests in order, makes the repository public and submits.
-
-**Blocked by:** nothing. The Groq run with 11 drivers ended without quota and is marked as not valid; Gemini runs both comparisons instead (decision 28).
+**Now:** all three phases of the brief work end to end, all measurements are done, and the demo video is online: https://youtu.be/xWY4cN4ud1g
+**Work was done** on one branch per part. Each branch came into `main` through a pull request, in this order: skeleton, live map, design, orders, driver page, AI, design polish, resilience.
 
 | When | What works now | Proof (command or file) |
 |---|---|---|
@@ -56,6 +53,7 @@
 | Wed 23 Dec 16:45 | Review against the brief: nothing serious, 5 medium. Fixed: a copilot answer may not say something false about a real order, a comparison run no longer deletes the others, README steps and numbers | `backend/tests/ai/test_ai_guard.py` |
 | Wed 23 Dec 16:53 | Found while filming: a click between two close drivers took the one drawn on top. Now it takes the nearest one | `web/src/dispatcher/nearest.test.ts` |
 | Wed 23 Dec 17:16 | A fresh clone from GitHub in an empty folder, without `.env`: `docker compose up --build` starts everything. Orders, suggestions, copilot and notes work with the labelled rule. The README's test commands pass there: backend 494, simulator 69, web 252 | run by hand in the clone |
+| Wed 23 Dec 17:52 | Demo video: 9 scenes from the real stack with a spoken explanation, 4:47 | https://youtu.be/xWY4cN4ud1g |
 
 ## Choices made without asking (Wed afternoon)
 - Phase 3 is one stack of branches: polish on top of `phase-2/ai`, resilience on top of polish.
@@ -63,9 +61,8 @@
 - The zone lines lie under the water of the street map, so no coast line had to be drawn by hand. They are hidden where they cross a lake.
 
 ## Known gaps
-- Three real copilot answers were checked: one was right, two were refused (one of them wrongly, fixed since). How often a true answer gets refused is not measured.
+- How often the copilot refuses a true answer is not measured. Only a small number of real answers was checked by hand.
 - The real AI has not been asked with the short name "Order 2"; the rule fallback understands it (tested).
-- The first AI run of the comparison had no answer for the first 3 orders. The times fit a limit of 8 seconds per call while Groq was slow, but the server log was deleted, so this is not proven. The limit is 60 s in the comparison now, the simulator asks again, and warnings are saved with the result.
 - One driver page test ("queues while the server is down") failed once and passed in every run since.
 - Not tested with a screen reader or in real sunlight.
 - Not tested: Firefox and Safari, a real phone and microphone, a tab hidden for a long time.

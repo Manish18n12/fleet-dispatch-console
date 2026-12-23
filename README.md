@@ -2,6 +2,8 @@
 
 Delivery drivers in Chennai send their position every second. Dispatchers watch them on a live map and give them orders. AI helps: it answers questions about the live data, suggests drivers, and turns a driver's voice note into an incident.
 
+**Demo video (4:47):** https://youtu.be/xWY4cN4ud1g
+
 ![The dispatcher page with 50 drivers in Chennai](docs/screenshots/final/1-live-map.png)
 
 | Page | Address |
