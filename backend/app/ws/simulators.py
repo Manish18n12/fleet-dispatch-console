@@ -25,6 +25,9 @@ class Simulators:
         """After a reset: the old run must not answer offers of the new one, where order numbers start again."""
         self._open.clear()
 
+    async def send_control(self, driver_id: str, controller: str, loc: dict[str, float] | None) -> None:
+        await self._send({"type": "control", "driver_id": driver_id, "controller": controller, "loc": loc})
+
     async def send_offer(self, order: dict[str, Any]) -> None:
         await self._send({
             "type": "offer", "order_id": order["id"], "driver_id": order["driver_id"],

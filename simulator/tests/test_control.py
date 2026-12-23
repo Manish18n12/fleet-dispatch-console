@@ -63,3 +63,14 @@ def test_a_second_copy_of_the_same_offer_is_ignored(net):
     first = sim.drivers["D0001"].offer
     sim.apply_messages([offer], 100)
     assert sim.drivers["D0001"].offer is first
+
+
+def test_control_sim_for_a_driver_nobody_took_over_changes_nothing(net):
+    """The server can say it twice; a driver on a job must not drop that job."""
+    sim, _ = new_sim(net, make_scenario(noise={}, duration_min=1))
+    driver = sim.drivers["D0001"]
+    asyncio.run(sim.backend.start(sim.reset_body()))
+    asyncio.run(run_ticks(sim, 0, 3))
+    cursor = driver.cursor
+    sim.apply_messages([{"type": "control", "driver_id": "D0001", "controller": "sim", "loc": {"lat": 13.0, "lng": 80.2}}], 0)
+    assert driver.cursor is cursor and not driver.human

@@ -173,7 +173,7 @@ class Simulation:
         if msg.get("controller") == "human":
             self._hand_over_orders(driver)
             driver.hand_to_human()
-        elif msg.get("controller") == "sim":
+        elif msg.get("controller") == "sim" and driver.human:
             loc = msg["loc"]
             driver.resume_from((float(loc["lat"]), float(loc["lng"])))
 

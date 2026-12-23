@@ -10,9 +10,11 @@ import os
 from dataclasses import dataclass
 from functools import cached_property
 from pathlib import Path
+from typing import Any
 
 import networkx as nx
 
+from app.errors import Refused
 from app.services.geo import haversine_m
 
 REPO_GRAPH_PATH = Path(__file__).resolve().parents[3] / "simulator" / "data" / "chennai_graph.graphml"
@@ -20,6 +22,7 @@ MAX_NAME_DISTANCE_M = 500.0
 AT_JUNCTION_M = 20.0      # GPS noise: this close means standing at the junction, free to take any road from it
 FIRST_SEARCH_DEG = 0.005  # about 500 m; doubled until a road is found
 MAX_SEARCH_DEG = 5.0
+MAX_JUNCTION_DISTANCE_M = 5000.0  # a route from further away would mostly be a straight line over no road
 
 LatLng = tuple[float, float]
 
@@ -49,6 +52,22 @@ class NearestRoad:
     edge: Edge
     distance_m: float
     share: float  # how far along the road piece, from 0 to 1
+
+
+@dataclass(frozen=True)
+class RoadPath:
+    points: tuple[LatLng, ...]  # at least two
+
+    @property
+    def distance_m(self) -> float:
+        return sum(haversine_m(*a, *b) for a, b in zip(self.points, self.points[1:]))
+
+    def line(self) -> dict[str, Any]:
+        """GeoJSON, so longitude first."""
+        return {"type": "LineString", "coordinates": [[lng, lat] for lat, lng in self.points]}
+
+    def geojson(self) -> str:
+        return json.dumps(self.line())
 
 
 class Roads:
@@ -113,6 +132,20 @@ class Roads:
     def seconds_between(self, start: str, end: str) -> float:
         path = nx.shortest_path(self._graph, start, end, weight="length")
         return sum(self._graph[u][v]["edge"].seconds for u, v in zip(path, path[1:]))
+
+    def path(self, start: LatLng, end: LatLng) -> RoadPath:
+        """The road line between two places, with both places as its ends so a vehicle on it never jumps."""
+        junctions = [self.nearest_junction(place) for place in (start, end)]
+        for place, junction in zip((start, end), junctions, strict=True):
+            if haversine_m(*place, *self._coords[junction]) > MAX_JUNCTION_DISTANCE_M:
+                raise Refused(422, "not_near_a_road", "A place is more than 5 km from every road we know.")
+        try:
+            path = nx.shortest_path(self._graph, *junctions, weight="length")
+        except nx.NetworkXNoPath:
+            raise Refused(404, "no_path", "There is no road between these places.") from None
+        road = [point for u, v in zip(path, path[1:]) for point in self._graph[u][v]["edge"].points]
+        points = [start, self._coords[junctions[0]], *road, end]
+        return RoadPath(tuple(p for i, p in enumerate(points) if i in (0, len(points) - 1) or p != points[i - 1]))
 
 
 def _points(coords: dict[str, LatLng], u: str, v: str, wkt: str | None) -> tuple[LatLng, ...]:
