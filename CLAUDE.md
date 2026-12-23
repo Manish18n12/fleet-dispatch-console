@@ -56,7 +56,7 @@ Add every prompt Manish writes to `PROMPTS.md`, word for word, with the time and
 - Run `reviewer` after each phase and fix what it finds before moving on.
 
 ## Teach Manish as you build
-He must be able to explain every part without help. He is relearning SQL, Git, APIs and React.
+He must be able to explain every part without help.
 - When a part works, open the matching file in `learn/` and fill in **In our code**: the real files and lines, in very simple words, step by step. Do not change the rest of the lesson.
 - Then ask him the two questions from that lesson. Do not give the answers first.
 - Before a big step, say in 2 or 3 simple sentences what you will do and why.
