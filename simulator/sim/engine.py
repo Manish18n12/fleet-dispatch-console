@@ -280,8 +280,11 @@ class Simulation:
     async def _answer_offer(self, driver: SimDriver, offer: Offer, sim_ts: str) -> None:
         action = "reject" if offer.reject else "accept"
         try:
-            await self.backend.order_action(offer.order_id, action, {"driver_id": driver.id, "sim_ts": sim_ts})
-        except (BackendError, BackendUnavailable):
+            await self._order_step(offer.order_id, action, {"driver_id": driver.id, "sim_ts": sim_ts})
+        except (BackendError, BackendUnavailable) as exc:
+            if _reply_was_lost(exc):
+                offer.respond_at_s = 0.0  # the server may have saved the answer, so ask again on the next tick
+                raise
             self._offer_ended(driver, offer, back_to_waiting=True)
             raise
         if driver.offer is not offer:
@@ -305,11 +308,11 @@ class Simulation:
         body = {"driver_id": driver.id, "sim_ts": sim_ts}
         try:
             if arrival == "pickup":
-                await self.backend.order_action(job.order_id, "pickup", body)
+                await self._order_step(job.order_id, "pickup", body)
             else:
-                await self.backend.order_action(job.order_id, "deliver", {**body, "distance_m": job.distance_m})
+                await self._order_step(job.order_id, "deliver", {**body, "distance_m": job.distance_m})
         except (BackendError, BackendUnavailable) as exc:
-            if isinstance(exc, BackendUnavailable) or exc.status >= 500:
+            if _reply_was_lost(exc):
                 driver.arrive_again()  # the order is still ours; giving up would leave the driver busy for ever
             else:
                 self._abandon_job(driver, job.order_id)
@@ -320,6 +323,16 @@ class Simulation:
             await self._announce_route(driver, driver.begin_dropoff(), "to_dropoff")
         else:
             self._delivered(driver, job.order_id, job.distance_m)
+
+    async def _order_step(self, order_id: str, action: str, body: dict) -> None:
+        """A step can be refused because it was saved the first time and only the reply was lost. That is fine."""
+        try:
+            await self.backend.order_action(order_id, action, body)
+        except BackendError as refusal:
+            if _reply_was_lost(refusal) or action == "reject":
+                raise
+            if not _is_done(await self.backend.get_driver(body["driver_id"]), order_id, action):
+                raise refusal
 
     def _abandon_job(self, driver: SimDriver, order_id: str) -> None:
         if state := self._by_id.get(order_id):
@@ -378,6 +391,18 @@ class Simulation:
             "delivered": [{"ref": s.spec.ref, "order_id": s.order_id, "driver_id": s.driver_id, "distance_m": s.distance_m}
                           for s in delivered],
         }
+
+
+def _reply_was_lost(exc: BackendError | BackendUnavailable) -> bool:
+    return isinstance(exc, BackendUnavailable) or exc.status >= 500
+
+
+def _is_done(server_driver: dict, order_id: str, action: str) -> bool:
+    order = server_driver["current_order"]
+    if action == "deliver":
+        return server_driver["status"] == "free"
+    wanted = "assigned" if action == "accept" else "picked_up"
+    return server_driver["status"] == "busy" and (order["id"], order["status"]) == (order_id, wanted)
 
 
 def _plain(x: float) -> float | int:

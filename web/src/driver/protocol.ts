@@ -55,13 +55,15 @@ export type ServerMessage =
   | ({ type: "offer" } & Offer)
   | { type: "offer_closed"; order_id: string; result: "expired" | "cancelled" }
   | { type: "order"; order: Order }
-  | { type: "control"; controller: Controller }
+  | { type: "control"; controller: Controller; last_seq: number }
   | ({ type: "clock" } & ClockState)
   | { type: "replaced"; message: string }
   | { type: "error"; code: string; message?: string };
 
 /** Close code the server uses when another tab took this driver over. */
 export const REPLACED_CLOSE_CODE = 4001;
+/** Close code for a driver that does not exist, for example after a reset with fewer drivers. */
+export const UNKNOWN_DRIVER_CLOSE_CODE = 4404;
 /** Length of the accept/reject window, in real time. */
 export const OFFER_WINDOW_MS = 30_000;
 export const MAX_NOTE_LENGTH = 1000;

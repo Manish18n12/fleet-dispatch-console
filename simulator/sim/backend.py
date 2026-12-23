@@ -43,6 +43,7 @@ class Backend(Protocol):
     async def suggestions(self, order_id: str, mode: str) -> dict: ...
     async def assign(self, order_id: str, driver_id: str, source: str) -> dict: ...
     async def order_action(self, order_id: str, action: str, body: dict) -> dict: ...
+    async def get_driver(self, driver_id: str) -> dict: ...
 
 
 def log(message: str) -> None:
@@ -161,6 +162,9 @@ class HttpBackend:
     async def order_action(self, order_id: str, action: str, body: dict) -> dict:
         """action is accept, reject, pickup or deliver."""
         return await self._request("POST", f"/api/orders/{order_id}/{action}", body)
+
+    async def get_driver(self, driver_id: str) -> dict:
+        return await self._request("GET", f"/api/drivers/{driver_id}")
 
 
 def _error_from(response: httpx.Response) -> BackendError:

@@ -1,5 +1,6 @@
 """The open simulator connections: how the server tells simulated drivers about offers (CONTRACTS.md section 4.1)."""
 
+import asyncio
 import logging
 from typing import Any
 
@@ -10,10 +11,14 @@ from app.services.assignment import ExpiredOffer
 
 log = logging.getLogger(__name__)
 
+SEND_TIMEOUT_S = 2.0
+
 
 class Simulators:
     def __init__(self) -> None:
         self._open: set[WebSocket] = set()
+        # Held from saving a controller until it is sent, so a simulator never hears an old one last.
+        self.control_lock = asyncio.Lock()
 
     def add(self, ws: WebSocket) -> None:
         self._open.add(ws)
@@ -43,7 +48,7 @@ class Simulators:
         """A lost message is not a problem: an offer nobody answers ends after 30 seconds."""
         for ws in list(self._open):
             try:
-                await ws.send_json(message)
-            except (RuntimeError, WebSocketDisconnect) as exc:
+                await asyncio.wait_for(ws.send_json(message), SEND_TIMEOUT_S)
+            except (RuntimeError, WebSocketDisconnect, TimeoutError) as exc:
                 log.info("A simulator missed a message: %r", exc)
                 self.remove(ws)

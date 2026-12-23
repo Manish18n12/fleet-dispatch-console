@@ -361,7 +361,7 @@ Simulator → server:
 Server → simulator:
 ```jsonc
 { "type": "control", "driver_id": "D0007", "controller": "human"|"sim", "loc": {…} }  // on "sim": resume from loc.
-  // Also sent for every taken-over driver when a simulator connects, in case it missed the first one.
+  // Also sent for every driver when a simulator connects, in case it missed a change. A repeat changes nothing.
 { "type": "offer", "order_id": "O00012", "driver_id": "D0001", "pickup": {…}, "dropoff": {…}, "expires_at": "…" }
 { "type": "offer_closed", "order_id": "O00012", "driver_id": "D0001", "result": "expired"|"cancelled" }
 ```
@@ -436,7 +436,7 @@ A dropped connection does **not** release the driver (that is the offline test).
 A `release` while the driver has an accepted order is refused with `error` / `order_active`: the simulator could not finish
 that order. If an offer is still open at the release, the simulator gets it.
 If the server can't save an item (database down) it sends no ack and closes the connection, so the tab reconnects and
-sends the item again. An unknown driver is closed with code `4404`.
+sends the item again. An unknown driver is closed with code `4404`, and the tab does not try again.
 **Route.** For a taken-over driver the server sets `drivers.route` itself: to the pickup on accept, to the dropoff on
 pickup, empty after delivery.
 
@@ -478,7 +478,8 @@ Server → tab:
 { "type": "offer", "order_id": "O00012", "pickup": {…}, "dropoff": {…}, "deadline": "…", "expires_at": "…" }
 { "type": "offer_closed", "order_id": "O00012", "result": "expired"|"cancelled" }
 { "type": "order", "order": Order }               // ETA or status changed
-{ "type": "control", "controller": "human"|"sim" } // answer to takeover and release
+{ "type": "control", "controller": "human"|"sim", "last_seq": 56 } // answer to takeover and release
+  // The tab numbers its first item after this last_seq, not the one in hello: the old tab may have sent more since.
 { "type": "clock", "sim_now": "…", "speed": 10, "paused": false }  // as in §4.2; paused: no movement, sim_ts stands still
 ```
 `Order.offer` is null once the driver has accepted. Every handled item raises `last_seq`, also a `rejected` one, so it is

@@ -3,6 +3,8 @@
 import asyncio
 import json
 import time
+from collections.abc import Iterator
+from contextlib import contextmanager
 from typing import Any
 
 import asyncpg
@@ -59,3 +61,13 @@ def new_order(client: TestClient) -> str:
 
 def assign(client: TestClient, order_id: str) -> int:
     return client.post(f"/api/orders/{order_id}/assign", json={"driver_id": "D0001", "source": "manual"}).status_code
+
+
+@contextmanager
+def simulator(client: TestClient) -> Iterator[WebSocketTestSession]:
+    """A connected simulator that has already heard who drives whom."""
+    drivers = client.get("/api/drivers").json()
+    with client.websocket_connect("/ws/ingest") as sim:
+        for _ in drivers:
+            assert sim.receive_json()["type"] == "control"
+        yield sim

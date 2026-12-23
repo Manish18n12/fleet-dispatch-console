@@ -80,23 +80,22 @@ async def _handle(state: State, tab: DriverTab, text: str | None) -> None:
 
 async def _on_takeover(state: State, tab: DriverTab, message: dict[str, Any]) -> None:
     tab_id = TakeoverMessage.model_validate(message).tab_id
-    async with state.tabs.handover_lock(tab.driver_id):
+    async with state.tabs.lock(tab.driver_id), state.simulators.control_lock:
         async with state.pool.acquire() as conn:
             handover = await device.take_over(conn, tab.driver_id)
         state.tabs.activate(tab, tab_id)
-        tab.send({"type": "control", "controller": "human"})
-        if handover.changed:
-            await state.simulators.send_control(tab.driver_id, "human", handover.loc)
+        tab.send({"type": "control", "controller": "human", "last_seq": handover.last_seq})
+        await state.simulators.send_control(tab.driver_id, "human", handover.loc)
 
 
 async def _on_release(state: State, tab: DriverTab, _: dict[str, Any]) -> None:
-    async with state.tabs.handover_lock(tab.driver_id):
+    async with state.tabs.lock(tab.driver_id), state.simulators.control_lock:
         if not state.tabs.is_active(tab):
             raise BadMessage("not_taken_over", "This tab does not drive this driver.")
         async with state.pool.acquire() as conn:
             handover = await device.release(conn, tab.driver_id)
         state.tabs.deactivate(tab)
-        tab.send({"type": "control", "controller": "sim"})
+        tab.send({"type": "control", "controller": "sim", "last_seq": handover.last_seq})
         await state.simulators.send_control(tab.driver_id, "sim", handover.loc)
         if handover.open_offer:  # it came in just before the release: the simulator answers it now
             await state.simulators.send_offer(handover.open_offer)
@@ -113,14 +112,15 @@ async def _on_queued(state: State, tab: DriverTab, message: dict[str, Any]) -> N
 
 
 async def _apply(state: State, tab: DriverTab, queued: QueuedMessage) -> device.Outcome:
-    if not state.tabs.is_active(tab):
-        return device.not_taken_over(tab.driver_id)
     try:
         item = QUEUED_ITEM.validate_python(queued.item)
     except ValidationError:
         item = None
-    async with state.pool.acquire() as conn:
-        return await device.apply_item(conn, state.roads, tab.driver_id, queued.seq, queued.sim_ts, item)
+    async with state.tabs.lock(tab.driver_id):  # so no item of the old tab is saved after a takeover
+        if not state.tabs.is_active(tab):
+            return device.not_taken_over(tab.driver_id)
+        async with state.pool.acquire() as conn:
+            return await device.apply_item(conn, state.roads, tab.driver_id, queued.seq, queued.sim_ts, item)
 
 
 HANDLERS = {"takeover": _on_takeover, "release": _on_release, "queued": _on_queued}

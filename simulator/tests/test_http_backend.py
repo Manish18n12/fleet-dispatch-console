@@ -25,6 +25,9 @@ def rest_handler(calls: list, *, fail_pickup: bool = False):
             return httpx.Response(200, json={"suggestions": [{"rank": 1, "driver_id": "D0001"}]})
         if path.endswith("/pickup") and fail_pickup:
             return httpx.Response(409, json={"error": {"code": "bad_status", "message": "nope"}})
+        if path == "/api/drivers/D0001":
+            order = {"id": "O00001", "status": "assigned"}
+            return httpx.Response(200, json={"id": "D0001", "status": "busy", "current_order": order})
         if path == "/api/orders":
             return httpx.Response(201, json={"id": "O00001", "status": "created"})
         return httpx.Response(200, json={"ok": True, "run_id": "run-1"})

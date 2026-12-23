@@ -19,6 +19,7 @@ from app.errors import DB_ERRORS, first_problem
 from app.schemas import ClockMessage, GpsBatch, RouteMessage
 from app.services.clock import StaleRun, read_clock, read_run_id, save_clock
 from app.services.gps import SimTsInFuture, save_batch
+from app.services.views import read_drivers
 
 log = logging.getLogger(__name__)
 router = APIRouter()
@@ -41,18 +42,21 @@ async def ingest_socket(ws: WebSocket, run_id: UUID | None = None) -> None:
     async with state.pool.acquire() as conn:
         current_run = await read_run_id(conn)
         if run_id in (None, current_run):  # an old run's first message closes it below; until then it gets no offers
-            simulators.add(ws)
-            await _send_taken_over(ws, conn)
+            async with simulators.control_lock:
+                simulators.add(ws)
+                await _send_controllers(ws, conn)
     try:
         await _read_messages(ws, state, run_id or current_run)
     finally:
         simulators.remove(ws)
 
 
-async def _send_taken_over(ws: WebSocket, conn: asyncpg.Connection) -> None:
-    """A simulator that was disconnected may have missed a takeover, and would go on driving that driver's order."""
-    for driver in await conn.fetch("SELECT id FROM drivers WHERE controller = 'human' ORDER BY id"):
-        await ws.send_json({"type": "control", "driver_id": driver["id"], "controller": "human", "loc": None})
+async def _send_controllers(ws: WebSocket, conn: asyncpg.Connection) -> None:
+    """A simulator that was disconnected may have missed a takeover or a release. A repeat changes nothing there."""
+    for driver in await read_drivers(conn):
+        await ws.send_json({
+            "type": "control", "driver_id": driver["id"], "controller": driver["controller"], "loc": driver["loc"],
+        })
 
 
 async def _read_messages(ws: WebSocket, state: State, run_id: UUID) -> None:

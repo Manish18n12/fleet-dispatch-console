@@ -254,7 +254,7 @@ describe("DriverSession", () => {
     await until(() => expect(server.orders.get("O00001")?.status).toBe("created"));
     await server.start(port);
     await until(() => expect(phase(session)).toBe("idle"));
-    expect(texts(session)).toContain("Accept was refused. The offer for O00001 has expired.");
+    await until(() => expect(texts(session)).toContain("Accept was refused. The offer for O00001 has expired."));
     await until(() => expect(session.getState().waiting_steps).toBe(0));
   });
 
@@ -331,6 +331,46 @@ describe("DriverSession", () => {
     expect(session.getState().connection).toBe("offline");
     window.dispatchEvent(new Event("online"));
     await until(() => expect(session.getState()).toMatchObject({ connection: "online", control: "held" }));
+  });
+
+  it("numbers its items after what the old tab sent last, so none is taken for a repeat", async () => {
+    server.itemsBeforeTakeover = 3;
+    await openAndTakeOver();
+    expect(server.handled.map((h) => h.result)).not.toContain("duplicate");
+    expect(allSeqs()[0]).toBe(4);
+  });
+
+  it("goes back to the server's clock after the laptop slept", async () => {
+    await openAndTakeOver();
+    server.stall();
+    const realNow = Date.now;
+    const asleep = vi.spyOn(Date, "now").mockImplementation(() => realNow() + 600_000);
+    try {
+      const before = server.handled.length;
+      await until(() => expect(server.handled.length).toBeGreaterThan(before + 3));
+      const lead = Date.parse(server.handled.at(-1)!.message.sim_ts) - Date.parse(server.simNow());
+      expect(lead).toBeLessThanOrEqual(50_000); // 5 real seconds at 10x
+    } finally {
+      asleep.mockRestore();
+    }
+  });
+
+  it("goes on driving when the server refuses a release because of an order", async () => {
+    const session = await takeOverWithOffer();
+    await session.accept();
+    await until(() => expect(server.drivers.get("D0001")?.status).toBe("busy"));
+    session.release();
+    await until(() => expect(texts(session)).toContain("Finish the order first."));
+    expect(session.getState().control).toBe("held");
+    const before = applied("gps").length;
+    await until(() => expect(applied("gps").length).toBeGreaterThan(before + 1));
+  });
+
+  it("stops for good when the driver is gone after a reset", async () => {
+    const session = await openAndTakeOver();
+    server.removeDriver("D0001");
+    await until(() => expect(session.getState().connection).toBe("unknown_driver"));
+    expect(session.getState().control).toBe("none");
   });
 
   it("says when the driver does not exist", async () => {

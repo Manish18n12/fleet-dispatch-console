@@ -21,7 +21,7 @@ SET_ROUTE = "UPDATE drivers SET route = ST_SetSRID(ST_GeomFromGeoJSON($2), 4326)
 
 @dataclass(frozen=True)
 class Handover:
-    changed: bool  # false when the same controller was already in charge
+    last_seq: int
     loc: dict[str, float] | None
     open_offer: dict[str, Any] | None  # the order whose offer has no answer yet
 
@@ -50,17 +50,16 @@ async def release(conn: asyncpg.Connection, driver_id: str) -> Handover:
 
 async def _set_controller(conn: asyncpg.Connection, driver_id: str, controller: Literal["human", "sim"]) -> Handover:
     before = await read_driver(conn, driver_id)
-    changed = before["controller"] != controller
-    await conn.execute(
+    last_seq = await conn.fetchval(
         "UPDATE drivers SET controller = $2, last_seen = now(), route = CASE WHEN status = 'busy' THEN route END"
-        " WHERE id = $1",
+        " WHERE id = $1 RETURNING last_seq",
         driver_id, controller,
     )
-    if changed:
+    if before["controller"] != controller:
         await record_event(conn, "driver.control", {"driver_id": driver_id, "controller": controller})
     order_id = before["current_order_id"]
     order = await read_order(conn, order_id) if order_id else None
-    return Handover(changed, before["loc"], order if order and order["offer"] else None)
+    return Handover(last_seq, before["loc"], order if order and order["offer"] else None)
 
 
 async def apply_item(

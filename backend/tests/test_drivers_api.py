@@ -3,13 +3,13 @@
 import pytest
 from fastapi.testclient import TestClient
 
-from tests.live_helpers import assign, clock, gps, new_order, run_sql
+from tests.live_helpers import assign, clock, gps, new_order, run_sql, simulator
 
 ROAD = "?from=13.0604,80.2496&to=13.0418,80.2341"
 
 
 def send(client: TestClient, *messages: dict) -> None:
-    with client.websocket_connect("/ws/ingest") as sim:
+    with simulator(client) as sim:
         for message in messages:
             sim.send_json(message)
         sim.send_text("done?")

@@ -147,7 +147,25 @@ def test_keep_running_goes_on_after_the_last_order_and_the_planned_end(net):
     assert len(last["points"]) == 6  # every driver still drives
 
 
-@pytest.mark.parametrize("action", ["pickup", "deliver"])
+@pytest.mark.parametrize("action", ["accept", "pickup", "deliver"])
+def test_a_step_that_was_saved_but_whose_reply_was_lost_goes_on(net, action):
+    scenario, _ = two_node_scenario(net, lockstep=False)
+    sim, out = new_sim(net, scenario)
+    real, lost = sim.backend.order_action, []
+
+    async def lose_the_first_reply(order_id, name, body):
+        answer = await real(order_id, name, body)
+        if name == action and not lost:
+            lost.append(name)
+            raise BackendUnavailable("gone")
+        return answer
+
+    sim.backend.order_action = lose_the_first_reply
+    summary = asyncio.run(sim.run())
+    assert lost == [action] and summary["orders_delivered"] == 1
+
+
+@pytest.mark.parametrize("action", ["accept", "pickup", "deliver"])
 @pytest.mark.parametrize("problem", [BackendUnavailable("gone"), BackendError(503, "database_unavailable", "")])
 def test_an_arrival_the_backend_did_not_hear_is_reported_again(net, action, problem):
     scenario, _ = two_node_scenario(net, lockstep=False)

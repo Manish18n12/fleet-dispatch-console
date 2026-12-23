@@ -113,6 +113,12 @@ class DryRunBackend:
         handler[action](order, driver_id)
         return dict(order)
 
+    async def get_driver(self, driver_id: str) -> dict:
+        self._emit("rest", method="GET", path=f"/api/drivers/{driver_id}", body=None)
+        order = next((o for o in self._orders.values()
+                      if o["driver_id"] == driver_id and o["status"] in ("assigned", "picked_up")), None)
+        return {"id": driver_id, "status": self._driver_status.get(driver_id), "current_order": order}
+
     def _accept(self, order: dict, driver_id: str) -> None:
         self._require(order, "assigned")
         self._driver_status[driver_id] = "busy"

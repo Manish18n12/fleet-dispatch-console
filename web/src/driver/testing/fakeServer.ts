@@ -71,6 +71,11 @@ export class FakeServer {
   private readonly tabs = new Map<WebSocket, string>();
   /** The tab in charge of each driver. It stays in charge while its connection is lost. */
   private readonly active = new Map<string, { tabId: string; socket: WebSocket }>();
+  /** Like a simulator that stands still without a word: no clock messages, and `sim_now` does not move. */
+  private stalled = false;
+  /** Items the old tab sends between the new tab's hello and its takeover. */
+  itemsBeforeTakeover = 0;
+  private clockTimer: NodeJS.Timeout | undefined;
   private readonly offerTimers = new Map<string, NodeJS.Timeout>();
 
   constructor({ offerMs = 30_000, speed = 10 }: Options = {}) {
@@ -97,27 +102,45 @@ export class FakeServer {
     this.tabs.forEach((driverId, socket) => this.sendHello(socket, driverId));
   }
 
+  /** Like a reset with fewer drivers. */
+  removeDriver(id: string): void {
+    this.drivers.delete(id);
+    this.tabs.forEach((driverId, socket) => driverId === id && socket.close(4404));
+  }
+
   /** Like a backend restart: the database is the same, but it no longer knows which tab is in charge. */
   forgetTabs(): void {
     this.active.clear();
   }
 
+  stall(): void {
+    this.clock = { simMs: Date.parse(this.simNow()), realMs: Date.now() };
+    this.stalled = true;
+  }
+
+  private sendClock(): void {
+    if (this.stalled) return;
+    for (const socket of this.tabs.keys()) this.send(socket, { type: "clock", ...this.clockState() });
+  }
+
   setPaused(paused: boolean): void {
     this.clock = { simMs: Date.parse(this.simNow()), realMs: Date.now() };
     this.paused = paused;
-    for (const socket of this.tabs.keys()) this.send(socket, { type: "clock", ...this.clockState() });
+    this.sendClock();
   }
 
   /** State survives stop and start, like a backend whose database stays up. Returns the port. */
   start(port = 0): Promise<number> {
     const http = createServer((req, res) => this.onRequest(req, res));
     this.http = http;
+    this.clockTimer = setInterval(() => this.sendClock(), 1000);
     this.sockets = new WebSocketServer({ server: http });
     this.sockets.on("connection", (socket, req) => this.onConnection(socket, req));
     return new Promise((resolve) => http.listen(port, () => resolve((http.address() as AddressInfo).port)));
   }
 
   async stop(): Promise<void> {
+    clearInterval(this.clockTimer);
     this.dropConnections();
     this.sockets?.close();
     this.http?.closeAllConnections();
@@ -130,7 +153,7 @@ export class FakeServer {
   }
 
   simNow(): string {
-    const sinceUpdate = this.paused ? 0 : (Date.now() - this.clock.realMs) * this.speed;
+    const sinceUpdate = this.paused || this.stalled ? 0 : (Date.now() - this.clock.realMs) * this.speed;
     return new Date(this.clock.simMs + sinceUpdate).toISOString();
   }
 
@@ -251,10 +274,14 @@ export class FakeServer {
     if (message.type === "takeover") this.takeOver(socket, driverId, message.tab_id);
     else if (message.type === "release") {
       if (this.loseReleases) return;
+      if (this.driver(driverId).status === "busy") {
+        this.send(socket, { type: "error", code: "order_active", message: "Finish the order first." });
+        return;
+      }
       this.controls.push({ driver_id: driverId, type: "release" });
       this.driver(driverId).controller = "sim";
       this.active.delete(driverId);
-      this.send(socket, { type: "control", controller: "sim" });
+      this.send(socket, { type: "control", controller: "sim", last_seq: this.driver(driverId).last_seq });
     } else if (message.type === "queued") this.onQueued(socket, driverId, message);
     else this.send(socket, { type: "error", code: "unknown_type" });
   }
@@ -268,7 +295,8 @@ export class FakeServer {
     }
     this.active.set(driverId, { tabId, socket });
     this.driver(driverId).controller = "human";
-    this.send(socket, { type: "control", controller: "human" });
+    this.driver(driverId).last_seq += this.itemsBeforeTakeover;
+    this.send(socket, { type: "control", controller: "human", last_seq: this.driver(driverId).last_seq });
   }
 
   private onQueued(socket: WebSocket, driverId: string, message: QueuedMessage): void {
@@ -280,7 +308,7 @@ export class FakeServer {
     if (seq > driver.last_seq) {
       error = this.apply(driver, item, sim_ts);
       result = error ? "rejected" : "applied";
-      driver.last_seq = seq;
+      if (error?.code !== "not_taken_over") driver.last_seq = seq;
     }
     this.handled.push({ driver_id: driverId, message, result });
     if (this.acks === "normal") this.send(socket, { type: "ack", seq, result, error });

@@ -8,6 +8,7 @@ import { Outbox, type QueuedRecord } from "./outbox";
 import {
   MAX_NOTE_LENGTH,
   REPLACED_CLOSE_CODE,
+  UNKNOWN_DRIVER_CLOSE_CODE,
   type AckMessage,
   type HelloMessage,
   type QueuedItem,
@@ -29,6 +30,9 @@ const MAX_NOTICES = 3;
 /** Good news closes by itself, so it never pushes an offer down the screen. Errors stay until closed. */
 const INFO_NOTICE_MS = 6000;
 export const REPLACED_TEXT = "This driver was taken over in another tab.";
+/** How long our clock runs on without news, in real time; the dispatcher page uses the same. */
+const MAX_CLOCK_LEAD_MS = 5000;
+const NO_DRIVER_TEXT = "This driver does not exist any more.";
 const RESET_TEXT = "The simulation was started again, so this driver is free. Take over again to continue.";
 const BACK_TO_SIM_TEXT = "The server gave this driver back to the simulator. Take over again to continue.";
 
@@ -278,6 +282,7 @@ export class DriverSession {
     socket.onclose = (event) => {
       if (socket !== this.socket) return;
       if (event.code === REPLACED_CLOSE_CODE) void this.serial(() => this.onReplaced(REPLACED_TEXT));
+      else if (event.code === UNKNOWN_DRIVER_CLOSE_CODE) void this.serial(() => this.onUnknownDriver());
       else this.onLost();
     };
   }
@@ -332,6 +337,13 @@ export class DriverSession {
     await this.stopDriving(message);
   }
 
+  private async onUnknownDriver(): Promise<void> {
+    this.dropSocket();
+    clearTimeout(this.retryTimer);
+    if (this.control !== "none") await this.stopDriving(NO_DRIVER_TEXT);
+    this.setConnection("unknown_driver");
+  }
+
   /** Ends control without a release from us. What was still queued is given up, and the driver is told. */
   private async stopDriving(reason: string): Promise<void> {
     this.control = "none";
@@ -344,7 +356,7 @@ export class DriverSession {
   private closeIfSilent(): void {
     if (!this.socket) return;
     const inFlight = this.items.some((record) => record.seq <= this.sentUpTo);
-    const waitingForServer = this.connection !== "online" || this.control === "releasing" || inFlight;
+    const waitingForServer = this.connection !== "online" || this.control === "releasing" || this.control === "requested" || inFlight;
     if (waitingForServer && Date.now() - this.lastHeardAt > SILENCE_LIMIT_MS) this.onLost();
   }
 
@@ -377,12 +389,14 @@ export class DriverSession {
         await this.onReplaced(message.message);
         break;
       case "control":
-        await this.onControl(message.controller);
+        await this.onControl(message.controller, message.last_seq);
         break;
       case "clock":
         this.setClock(message);
         break;
       case "error":
+        // The driver still has an order, so go on driving it.
+        if (message.code === "order_active" && this.control === "releasing") this.control = "held";
         this.notify("error", message.message ?? `The server reported a problem: ${message.code}`);
         break;
     }
@@ -411,7 +425,7 @@ export class DriverSession {
     }
     this.connection = "online";
     if (this.driving && !sameRun) await this.stopDriving(RESET_TEXT);
-    else if (this.driving) await this.onControl(hello.driver.controller);
+    else if (this.driving) await this.onControl(hello.driver.controller, hello.last_seq);
     if (this.control === "requested") await outbox.adoptFrom(hello.active_tab);
     await outbox.syncWithServer(hello.last_seq);
     if (socket !== this.socket) return;
@@ -421,20 +435,29 @@ export class DriverSession {
 
   private resumeControl(hello: HelloMessage): void {
     if (this.control === "none") return;
-    if (this.control === "requested") {
-      this.placeVehicle(hello);
-      this.control = "held";
-    }
+    if (this.control === "requested") this.placeVehicle(hello);
     // Sent again after a reconnect too, so a restarted server knows which tab is the active one.
     this.send({ type: "takeover", tab_id: this.tabId });
-    const last = this.items.at(-1);
-    this.backlogEnd = last ? { seq: last.seq, count: this.items.length } : null;
+    if (this.control === "requested") return; // driving starts when the server answers with its last_seq
+    this.noteBacklog();
     this.sendRelease();
   }
 
+  private noteBacklog(): void {
+    const last = this.items.at(-1);
+    this.backlogEnd = last ? { seq: last.seq, count: this.items.length } : null;
+  }
+
   /** The server says who drives now, in `control` or in a hello. */
-  private async onControl(controller: Controller): Promise<void> {
+  private async onControl(controller: Controller, lastSeq: number): Promise<void> {
     if (this.driver) this.driver = { ...this.driver, controller };
+    if (controller === "human" && this.control === "requested") {
+      // The tab before us may have sent items after our hello; their numbers are used up.
+      await this.outbox!.syncWithServer(lastSeq);
+      this.control = "held";
+      this.noteBacklog();
+      this.pump();
+    }
     if (controller === "human" || !this.driving) return;
     if (this.control === "releasing" && this.items.length === 0) {
       this.control = "none";
@@ -447,6 +470,8 @@ export class DriverSession {
 
   private setClock({ sim_now, speed, paused }: ClockState): void {
     this.clock = { simMs: Date.parse(sim_now), realMs: Date.now(), speed, paused };
+    // Far ahead of the server, for example after the laptop slept: it would drop every point, so go back.
+    if (this.lastSimMs - this.clock.simMs > MAX_CLOCK_LEAD_MS * speed) this.lastSimMs = this.clock.simMs;
   }
 
   private placeVehicle(hello: HelloMessage): void {
@@ -592,10 +617,13 @@ export class DriverSession {
     void this.enqueue({ kind: "gps", ...this.vehicle.position, accuracy_m: GPS_ACCURACY_M });
   }
 
-  /** The simulated time now. Never goes back, so our own points always stay in time order. */
+  /** The simulated time now. Goes back only in `setClock`, so our own points stay in time order. */
   private nextSimMs(): number {
     const { simMs, realMs, speed, paused } = this.clock;
-    const sinceUpdate = paused ? 0 : (Date.now() - realMs) * speed;
+    const elapsed = Date.now() - realMs;
+    // Online, silence means that the simulator stands still. Offline nobody can tell us, so our clock runs on.
+    const counted = this.connection === "online" ? Math.min(elapsed, MAX_CLOCK_LEAD_MS) : elapsed;
+    const sinceUpdate = paused ? 0 : counted * speed;
     this.lastSimMs = Math.max(this.lastSimMs, simMs + sinceUpdate);
     return this.lastSimMs;
   }

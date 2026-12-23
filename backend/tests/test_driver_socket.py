@@ -10,7 +10,7 @@ from starlette.testclient import WebSocketTestSession
 from starlette.websockets import WebSocketDisconnect
 
 from app.services import device
-from tests.live_helpers import RESET, assign, clock, gps, new_order, read_until, run_sql
+from tests.live_helpers import RESET, assign, clock, gps, new_order, read_until, run_sql, simulator
 
 URL = "/ws/driver/D0001"
 
@@ -53,6 +53,12 @@ def point(lat: float = 13.1001, lng: float = 80.25, accuracy_m: float = 5) -> di
     return {"kind": "gps", "lat": lat, "lng": lng, "accuracy_m": accuracy_m}
 
 
+def next_control(sim: WebSocketTestSession) -> dict[str, Any]:
+    message = sim.receive_json()
+    assert (message["type"], message["driver_id"]) == ("control", "D0001")
+    return message
+
+
 def driver(client: TestClient) -> dict[str, Any]:
     return client.get("/api/drivers/D0001").json()
 
@@ -73,10 +79,9 @@ def test_an_unknown_driver_is_closed_with_4404(fleet: TestClient) -> None:
 
 
 def test_the_whole_job_from_offer_to_release(fleet: TestClient, test_db_url: str) -> None:
-    with fleet.websocket_connect(URL) as ws, fleet.websocket_connect("/ws/ingest") as sim:
+    with fleet.websocket_connect(URL) as ws, simulator(fleet) as sim:
         tab = Tab(ws).take_over()
-        control = sim.receive_json()
-        assert (control["type"], control["driver_id"], control["controller"]) == ("control", "D0001", "human")
+        assert next_control(sim)["controller"] == "human"
         assert result(tab.queue(point())) == "applied"
 
         order_id = new_order(fleet)
@@ -101,7 +106,7 @@ def test_the_whole_job_from_offer_to_release(fleet: TestClient, test_db_url: str
 
         ws.send_json({"type": "release"})
         assert read_until(ws, "control")["controller"] == "sim"
-        control = sim.receive_json()  # and the offer went only to the tab, not to the simulator
+        control = next_control(sim)  # and the offer went only to the tab, not to the simulator
         assert (control["controller"], control["loc"]) == ("sim", {"lat": 13.1001, "lng": 80.25})
     types = [r["type"] for r in run_sql(test_db_url, "SELECT type FROM events ORDER BY event_id")]
     assert types == ["driver.control", "order.created", "order.assigned", "order.accepted", "order.picked_up",
@@ -151,7 +156,7 @@ def test_a_repeated_number_changes_nothing(fleet: TestClient) -> None:
 
 
 def test_only_the_tab_in_charge_is_heard_and_the_simulator_is_not(fleet: TestClient) -> None:
-    with fleet.websocket_connect(URL) as first_ws, fleet.websocket_connect("/ws/ingest") as sim:
+    with fleet.websocket_connect(URL) as first_ws, simulator(fleet) as sim:
         first = Tab(first_ws, "first")
         assert result(first.queue(point())) == "not_taken_over"  # nobody has taken over yet
         first.seq -= 1
@@ -195,11 +200,13 @@ def test_a_lost_connection_keeps_the_driver_and_a_new_page_sees_the_open_offer(f
     with fleet.websocket_connect(URL) as ws, fleet.websocket_connect("/ws/ingest") as sim:
         tab = Tab(ws)
         assert tab.hello["pending_offer"]["order_id"] == tab.hello["current_order"]["id"] == order_id
-        # A simulator that connects late hears who is taken over, and gets the open offer after a release.
-        assert sim.receive_json() == {"type": "control", "driver_id": "D0001", "controller": "human", "loc": None}
+        # A simulator that connects late hears who drives whom, and gets the open offer after a release.
+        assert [sim.receive_json()["controller"] for _ in range(2)] == ["human", "sim"]
         tab.take_over()
+        assert next_control(sim)["controller"] == "human"
         ws.send_json({"type": "release"})
-        assert sim.receive_json()["controller"] == "sim"
+        assert next_control(sim) == {"type": "control", "driver_id": "D0001", "controller": "sim",
+                                     "loc": {"lat": 13.1001, "lng": 80.25}}
         assert (sim.receive_json()["type"], order_id) == ("offer", order_id)
 
 
@@ -258,7 +265,7 @@ def test_a_bad_message_gets_an_error_and_the_page_stays_connected(fleet: TestCli
 
 
 def test_the_page_hears_the_clock(fleet: TestClient) -> None:
-    with fleet.websocket_connect(URL) as ws, fleet.websocket_connect("/ws/ingest") as sim:
+    with fleet.websocket_connect(URL) as ws, simulator(fleet) as sim:
         Tab(ws)
         sim.send_json(clock(at(5), paused=True))
         assert read_until(ws, "clock") == {"type": "clock", "sim_now": at(5), "speed": 10, "paused": True}
@@ -288,3 +295,12 @@ def test_a_release_during_a_takeover_does_not_take_the_driver_away_again(
         first_ws.send_json({"type": "release"})
         assert read_until(second_ws, "control")["controller"] == "human"
         assert result(second.queue(point())) == "applied" and driver(fleet)["controller"] == "human"
+
+
+def test_the_answer_to_a_takeover_counts_what_the_old_tab_sent_last(fleet: TestClient) -> None:
+    with fleet.websocket_connect(URL) as first_ws, fleet.websocket_connect(URL) as second_ws:
+        first = Tab(first_ws, "first").take_over()
+        assert read_until(second_ws, "hello")["last_seq"] == 0
+        first.queue(point())
+        second_ws.send_json({"type": "takeover", "tab_id": "second"})
+        assert read_until(second_ws, "control")["last_seq"] == 1
