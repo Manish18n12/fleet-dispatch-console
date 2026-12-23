@@ -51,6 +51,7 @@
 | Wed 23 Dec 16:15 | AI with Gemini only: copilot and notes worked at once. Suggestions were refused nearly always, because Gemini ranks every driver and not 3: fixed. Its waiting time for the limit of 15 requests a minute is now read too | backend 274 AI tests, simulator 68 |
 | Wed 23 Dec 16:21 | AI against rule with Gemini, 40 own decisions in each run. 10 drivers: rule 14 on time, Groq 14, Gemini 13. 11 drivers: rule 19, Gemini 19. The AI does not win; why is in the files | `docs/results/compare.json`, `compare_11_drivers.json` |
 | Wed 23 Dec 16:22 | Scale test counted "lost" positions that were only replaced by a newer one. The server counts them now, and every real loss is a failure | `backend/tests/test_load.py` |
+| Wed 23 Dec 16:36 | Scale test until it broke: 6,400 drivers work (p95 1.0 s), 9,600 do not (p95 10.2 s). Saving GPS breaks first. 0 messages lost | `docs/results/scale.json` |
 
 ## Choices made without asking (Wed afternoon)
 - Phase 3 is one stack of branches: polish on top of `phase-2/ai`, resilience on top of polish.
